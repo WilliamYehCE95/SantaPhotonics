@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { SantaController } from './santa.js?v=14';
-import { MachineAssembly, MODULE_DEFS } from './machine.js?v=14';
-import { SnowWorld } from './world.js?v=14';
-import { EngravingSystem } from './engrave.js?v=14';
-import { t, getLang, toggleLang, onLangChange, getModuleText, getModuleInfo } from './i18n.js?v=14';
+import { SantaController } from './santa.js?v=17';
+import { MachineAssembly, MODULE_DEFS } from './machine.js?v=17';
+import { SnowWorld } from './world.js?v=17';
+import { EngravingSystem } from './engrave.js?v=17';
+import { t, getLang, toggleLang, onLangChange, getModuleText, getModuleInfo } from './i18n.js?v=17';
 
 const SAVE_KEY = 'santa_photonic_save_v1';
+const RECORDS_KEY = 'santa_photonic_records_v1';
 
 /**
  * Lightweight Procedural Web Audio Sound Effects (zero external assets required)
@@ -151,9 +152,26 @@ class SantaPhotonicsGame {
     this.sfx = new SoundFX();
 
     // Top-level Game State: ALWAYS starts in 'MENU' (Frank Miller 2D Animated Comic Title Screen)
-    this.gameState = 'MENU'; // 'MENU' | 'WORKSHOP_TOUR' | 'PLAYING'
+    this.gameState = 'MENU'; // 'MENU' | 'WORKSHOP_TOUR' | 'BRIEFING' | 'PLAYING'
     this.hasStartedSession = false;
     this._savedPlayPoseBeforeTour = null;
+
+    // Fair Speedrun Timer (Paused at 00:00.00 during BRIEFING; starts ticking on PLAYING launch!)
+    this.runTimerSec = 0;
+    this.runTimerActive = false;
+    this.runTimerCleared = false;
+    this.runCratesSmashed = 0;
+    this.runRecordSaved = false;
+    this.recordsModalOpen = false;
+    this._copyBtnTimer = null;
+
+    // Mission Briefing Dialog Typewriter & Workshop Camera State
+    this.briefingTokens = [];
+    this.briefingCursor = 0;
+    this.briefingTypingDone = false;
+    this.briefingTypeAcc = 0;
+    this.briefingCamBasePos = new THREE.Vector3(-1.6, 6.2, 13.6);
+    this.briefingCamLookAt = new THREE.Vector3(0.7, 3.2, 2.2);
 
     // 3D Workshop Tour OrbitControls Hero Composition (entered via "參觀工作室 Visit Workshop")
     this.menuHeroCamPos = new THREE.Vector3(-0.6, 6.6, 13.8);
@@ -392,6 +410,10 @@ class SantaPhotonicsGame {
       },
       onComplete: () => {
         this.sfx.victory();
+        this.runTimerActive = false;
+        this.runTimerCleared = true;
+        this._recordCompletedRun();
+        this._updateSpeedrunTimerUI();
         this.cameraMode = 'zoomCookie';
         this.zoomElapsed = 0;
         this._showToast(t('toastEngraveDone'), 3200);
@@ -448,7 +470,101 @@ class SantaPhotonicsGame {
       moduleInfoDesc: document.getElementById('module-info-desc'),
       moduleInfoStatus: document.getElementById('module-info-status'),
       moduleInfoCloseHint: document.getElementById('module-info-close-hint'),
+      speedrunTimer: document.getElementById('speedrun-timer'),
+      speedrunTimerTag: document.getElementById('speedrun-timer-tag'),
+      speedrunTimerVal: document.getElementById('speedrun-timer-val'),
+      briefingText: document.getElementById('briefing-text'),
+      briefingDialog: document.getElementById('briefing-dialog'),
+      missionClearTime: document.getElementById('mission-clear-time'),
+      recordsModal: document.getElementById('records-modal'),
+      recordsPbTime: document.getElementById('records-pb-time'),
+      recordsPbCrates: document.getElementById('records-pb-crates'),
+      recordsTable: document.getElementById('records-table'),
+      recordsTbody: document.getElementById('records-tbody'),
+      recordsEmpty: document.getElementById('records-empty'),
+      recordsResetConfirmBar: document.getElementById('records-reset-confirm-bar'),
+      btnRecordsCopy: document.getElementById('btn-records-copy'),
+      btnRecordsReset: document.getElementById('btn-records-reset'),
     };
+
+    // Main Menu Scores / Hall of Records Modal Controls
+    const btnMenuScores = document.getElementById('btn-menu-scores');
+    if (btnMenuScores) {
+      btnMenuScores.addEventListener('mouseenter', () => this.sfx.uiHover());
+      btnMenuScores.addEventListener('click', () => {
+        this.sfx.uiClick();
+        this._openRecordsModal();
+      });
+    }
+    const btnRecordsClose = document.getElementById('btn-records-close');
+    if (btnRecordsClose) {
+      btnRecordsClose.addEventListener('click', () => {
+        this.sfx.uiClick();
+        this._closeRecordsModal();
+      });
+    }
+    if (this.ui.recordsModal) {
+      this.ui.recordsModal.addEventListener('click', (e) => {
+        if (e.target === this.ui.recordsModal) {
+          this.sfx.uiClick();
+          this._closeRecordsModal();
+        }
+      });
+    }
+    if (this.ui.btnRecordsCopy) {
+      this.ui.btnRecordsCopy.addEventListener('click', () => {
+        this.sfx.uiClick();
+        this._copyBestRecord();
+      });
+    }
+    if (this.ui.btnRecordsReset) {
+      this.ui.btnRecordsReset.addEventListener('click', () => {
+        this.sfx.uiClick();
+        if (this.ui.recordsResetConfirmBar) {
+          this.ui.recordsResetConfirmBar.classList.add('open');
+        }
+      });
+    }
+    const btnResetConfirm = document.getElementById('btn-records-reset-confirm');
+    if (btnResetConfirm) {
+      btnResetConfirm.addEventListener('click', () => {
+        this.sfx.uiClick();
+        this._clearAllRecords();
+      });
+    }
+    const btnResetCancel = document.getElementById('btn-records-reset-cancel');
+    if (btnResetCancel) {
+      btnResetCancel.addEventListener('click', () => {
+        this.sfx.uiClick();
+        if (this.ui.recordsResetConfirmBar) {
+          this.ui.recordsResetConfirmBar.classList.remove('open');
+        }
+      });
+    }
+
+    // Mission Briefing Dialog interactions (Click text -> reveal full; Start / Skip -> Launch & Start Timer)
+    if (this.ui.briefingText) {
+      this.ui.briefingText.addEventListener('click', () => {
+        if (!this.briefingTypingDone) {
+          this.sfx.uiHover();
+          this._finishBriefingTypewriter();
+        }
+      });
+    }
+    const btnBriefingStart = document.getElementById('btn-briefing-start');
+    if (btnBriefingStart) {
+      btnBriefingStart.addEventListener('click', () => {
+        this.sfx.uiClick();
+        this._launchMissionFromBriefing();
+      });
+    }
+    const btnBriefingSkip = document.getElementById('btn-briefing-skip');
+    if (btnBriefingSkip) {
+      btnBriefingSkip.addEventListener('click', () => {
+        this.sfx.uiClick();
+        this._launchMissionFromBriefing();
+      });
+    }
 
     const btnInfoClose = document.getElementById('btn-module-info-close');
     if (btnInfoClose) {
@@ -651,6 +767,38 @@ class SantaPhotonicsGame {
     setText('btn-replay', t('btnReplay'));
     setText('btn-inspect-3d', t('btnInspect3D'));
 
+    // 5b) Mission Briefing Dialog & Speedrun Timer
+    setText('briefing-role', t('briefingRole'));
+    setText('briefing-title', t('briefingTitle'));
+    setText('btn-briefing-skip', t('briefingSkip'));
+    setText('briefing-timer-hold', t('briefingTimerHold'));
+    setText('briefing-click-tip', t('briefingClickTip'));
+    setText('briefing-start-label', t('briefingStartBtn'));
+    // 5c) Menu Scores Button & Records Modal
+    setText('btn-menu-scores-label', t('btnMenuScores'));
+    setText('records-title', t('recordsTitle'));
+    setText('records-pb-lbl', t('recordsBestLabel'));
+    setText('records-crates-lbl', t('recordsCratesLabel'));
+    setText('records-top5-lbl', t('recordsTop5Label'));
+    setText('rec-col-rank', t('recordsColRank'));
+    setText('rec-col-time', t('recordsColTime'));
+    setText('rec-col-crates', t('recordsColCrates'));
+    setText('rec-col-date', t('recordsColDate'));
+    setText('records-empty', t('recordsEmpty'));
+    setText('records-reset-prompt', t('recordsResetPrompt'));
+    setText('btn-records-reset-confirm', t('recordsResetConfirm'));
+    setText('btn-records-reset-cancel', t('recordsResetCancel'));
+    setText('btn-records-copy', t('recordsCopyBtn'));
+    setText('btn-records-reset', t('recordsResetBtn'));
+    if (this.recordsModalOpen) this._renderRecordsModal();
+    if (this.gameState === 'BRIEFING') {
+      const wasDone = this.briefingTypingDone;
+      this._prepareBriefingTokens(t('briefingBodyHtml'));
+      if (wasDone) this._finishBriefingTypewriter();
+      else this._renderBriefingTypewriter();
+    }
+    this._updateSpeedrunTimerUI();
+
     // 6) Dynamic state re-renders (preserving all game state & camera)
     this._refreshContinueButton();
     this._renderChecklist();
@@ -747,6 +895,14 @@ class SantaPhotonicsGame {
     );
 
     window.addEventListener('keydown', (e) => {
+      if (this.recordsModalOpen) {
+        if (e.code === 'Escape') {
+          this.sfx.uiClick();
+          this._closeRecordsModal();
+        }
+        return;
+      }
+
       if (this.exitModalOpen) {
         if (e.code === 'Escape') this._closeExitModal();
         return;
@@ -756,6 +912,18 @@ class SantaPhotonicsGame {
         if (e.code === 'Escape') {
           this.sfx.uiClick();
           this._exitWorkshopTourToMenu();
+        }
+        return;
+      }
+
+      if (this.gameState === 'BRIEFING') {
+        if (e.code === 'Enter' || e.code === 'Space') {
+          e.preventDefault();
+          this.sfx.uiClick();
+          this._launchMissionFromBriefing();
+        } else if (e.code === 'Escape') {
+          this.sfx.uiClick();
+          this._applyMenuState();
         }
         return;
       }
@@ -839,6 +1007,8 @@ class SantaPhotonicsGame {
         switches: cabVillage ? cabVillage.switches : [false, false, false],
         santaPos: [this.santa.position.x, this.santa.position.y, this.santa.position.z],
         santaYaw: this.santa.facingYaw,
+        runTimerSec: this.runTimerSec,
+        runCratesSmashed: this.runCratesSmashed,
       };
       localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
     } catch {
@@ -991,7 +1161,8 @@ class SantaPhotonicsGame {
 
   _applyMenuState() {
     this.gameState = 'MENU';
-    document.body.classList.remove('state-tour');
+    this.runTimerActive = false;
+    document.body.classList.remove('state-tour', 'state-briefing');
     document.body.classList.add('state-menu');
     this.santa.enabled = false;
     this.isDragging = false;
@@ -1014,7 +1185,8 @@ class SantaPhotonicsGame {
 
   _enterWorkshopTour() {
     this.gameState = 'WORKSHOP_TOUR';
-    document.body.classList.remove('state-menu');
+    this.runTimerActive = false;
+    document.body.classList.remove('state-menu', 'state-briefing');
     document.body.classList.add('state-tour');
     this.santa.enabled = false;
     this.isDragging = false;
@@ -1053,13 +1225,181 @@ class SantaPhotonicsGame {
     this._applyMenuState();
   }
 
+  _enterBriefingState() {
+    this.gameState = 'BRIEFING';
+    this.hasStartedSession = false;
+    document.body.classList.remove('state-menu', 'state-tour');
+    document.body.classList.add('state-briefing');
+
+    this.santa.enabled = false;
+    this.isDragging = false;
+    this.menuControls.enabled = false;
+    this.menuControls.autoRotate = false;
+    this.ui.interactPrompt.classList.remove('visible');
+    this.ui.toast.classList.remove('visible');
+    this._closeModuleInfo();
+    this._resetCrushCombo();
+
+    // Keep speedrun timer strictly frozen at 00:00.00 until player launches!
+    this.runTimerSec = 0;
+    this.runTimerActive = false;
+    this.runTimerCleared = false;
+    this.runCratesSmashed = 0;
+    this.runRecordSaved = false;
+    this._updateSpeedrunTimerUI();
+
+    // Heroic workshop framing: Kingpin Santa & glowing machine blueprint cleanly visible above dialog
+    this.santa.teleport(1.85, 0, 5.2, -0.26);
+    this.camera.fov = this.menuFov;
+    this.currentFov = this.menuFov;
+    this.camera.updateProjectionMatrix();
+    this.camera.position.copy(this.briefingCamBasePos);
+    this.cameraLookTarget.copy(this.briefingCamLookAt);
+    this.camera.lookAt(this.cameraLookTarget);
+
+    // Replay comic entrance slam + start typewriter reveal
+    if (this.ui.briefingDialog) {
+      this.ui.briefingDialog.style.animation = 'none';
+      void this.ui.briefingDialog.offsetWidth;
+      this.ui.briefingDialog.style.animation = '';
+    }
+    this._prepareBriefingTokens(t('briefingBodyHtml'));
+    this._renderBriefingTypewriter();
+  }
+
+  _launchMissionFromBriefing() {
+    if (this.gameState !== 'BRIEFING') return;
+    // Place Santa at the open Workshop front entrance facing OUT toward the sunlit snow hills!
+    this.santa.teleport(0, 0, 10.6, 0);
+    this.runTimerSec = 0;
+    this.runTimerCleared = false;
+    this.runTimerActive = true;
+
+    this._enterPlayingState();
+    // Snap follow camera cleanly behind Santa looking out through the open archway
+    this.camera.position.set(0, 4.6, 0.2);
+    this.cameraLookTarget.set(0, 2.8, 14.2);
+    this.camera.lookAt(this.cameraLookTarget);
+
+    this._updateSpeedrunTimerUI();
+    this._saveProgress();
+    this._showToast(t('toastWelcome'), 4600);
+  }
+
+  _prepareBriefingTokens(htmlStr) {
+    // Split HTML tags (<strong>, </strong>, <br>) as atomic tokens and text into single characters
+    const tokens = [];
+    const regex = /(<[^>]+>)/g;
+    let last = 0;
+    let m;
+    while ((m = regex.exec(htmlStr)) !== null) {
+      if (m.index > last) {
+        for (const ch of htmlStr.slice(last, m.index)) tokens.push({ type: 'char', val: ch });
+      }
+      tokens.push({ type: 'tag', val: m[1] });
+      last = regex.lastIndex;
+    }
+    if (last < htmlStr.length) {
+      for (const ch of htmlStr.slice(last)) tokens.push({ type: 'char', val: ch });
+    }
+    this.briefingTokens = tokens;
+    this.briefingCursor = 0;
+    this.briefingTypingDone = false;
+    this.briefingTypeAcc = 0;
+  }
+
+  _finishBriefingTypewriter() {
+    this.briefingCursor = this.briefingTokens.length;
+    this.briefingTypingDone = true;
+    this._renderBriefingTypewriter();
+  }
+
+  _updateBriefingTypewriter(dt) {
+    if (this.briefingTypingDone) return;
+    const charsPerSec = 58;
+    this.briefingTypeAcc += dt * charsPerSec;
+    const steps = Math.floor(this.briefingTypeAcc);
+    if (steps <= 0) return;
+    this.briefingTypeAcc -= steps;
+
+    let revealed = 0;
+    while (this.briefingCursor < this.briefingTokens.length && revealed < steps) {
+      const tok = this.briefingTokens[this.briefingCursor++];
+      if (tok.type === 'char') revealed++;
+    }
+    // Consume any trailing tags immediately so closing </strong> applies cleanly
+    while (
+      this.briefingCursor < this.briefingTokens.length &&
+      this.briefingTokens[this.briefingCursor].type === 'tag'
+    ) {
+      this.briefingCursor++;
+    }
+    if (this.briefingCursor >= this.briefingTokens.length) {
+      this.briefingTypingDone = true;
+    }
+    this._renderBriefingTypewriter();
+  }
+
+  _renderBriefingTypewriter() {
+    if (!this.ui.briefingText) return;
+    let out = '';
+    let openStrong = false;
+    for (let i = 0; i < this.briefingCursor; i++) {
+      const tok = this.briefingTokens[i];
+      if (tok.type === 'tag') {
+        if (tok.val === '<strong>') openStrong = true;
+        else if (tok.val === '</strong>') openStrong = false;
+      }
+      out += tok.val;
+    }
+    if (openStrong) out += '</strong>';
+    if (!this.briefingTypingDone) out += '<span class="briefing-caret"></span>';
+    this.ui.briefingText.innerHTML = out;
+  }
+
+  _formatRunTime(sec) {
+    const clamped = Math.max(0, sec);
+    const mins = Math.floor(clamped / 60);
+    const secs = Math.floor(clamped % 60);
+    const cs = Math.floor((clamped * 100) % 100);
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${String(cs).padStart(2, '0')}`;
+  }
+
+  _updateSpeedrunTimerUI() {
+    if (!this.ui || !this.ui.speedrunTimer) return;
+    const formatted = this._formatRunTime(this.runTimerSec);
+    if (this.ui.speedrunTimerVal) this.ui.speedrunTimerVal.textContent = formatted;
+
+    const isCleared = this.runTimerCleared;
+    const isStandby = !this.runTimerActive && !isCleared;
+    this.ui.speedrunTimer.classList.toggle('standby', isStandby);
+    this.ui.speedrunTimer.classList.toggle('cleared', isCleared);
+
+    if (this.ui.speedrunTimerTag) {
+      this.ui.speedrunTimerTag.textContent = isCleared
+        ? t('timerLabelClear')
+        : isStandby
+        ? t('timerLabelStandby')
+        : t('timerLabelRun');
+    }
+    if (this.ui.missionClearTime) {
+      this.ui.missionClearTime.textContent = isCleared
+        ? t('missionClearTime', { time: formatted })
+        : '';
+    }
+  }
+
   _enterPlayingState() {
     this.gameState = 'PLAYING';
     this.hasStartedSession = true;
-    document.body.classList.remove('state-menu', 'state-tour');
+    document.body.classList.remove('state-menu', 'state-tour', 'state-briefing');
     this.menuControls.enabled = false;
     this.menuControls.autoRotate = false;
     this.menuCamResetting = false;
+    if (!this.runTimerCleared) {
+      this.runTimerActive = true;
+    }
+    this._updateSpeedrunTimerUI();
 
     if (this.cameraMode === 'follow') {
       this.santa.enabled = !this.breakerModalOpen && !this.engrave.engravingActive;
@@ -1078,9 +1418,9 @@ class SantaPhotonicsGame {
     } catch {
       // ignore
     }
-    this._resetGame(false);
+    this._resetGame(true);
     if (this.demoMode) {
-      // Align Santa right at the start of the scenic Aurora Glacier (laser) trail with crates ahead!
+      // Demo recording mode skips straight to the crate-lined Aurora Glacier trail
       const vc = this.world.villageCoords.find((item) => item.cfg.id === 'laser');
       if (vc) {
         const len = vc.cfg.radius;
@@ -1093,10 +1433,16 @@ class SantaPhotonicsGame {
         this.santa.teleport(sx, sy, sz, yaw);
         this.camYaw = yaw - Math.PI;
       }
+      this.runTimerSec = 0;
+      this.runTimerCleared = false;
+      this.runTimerActive = true;
+      this._enterPlayingState();
+      this._saveProgress();
+      this._showToast(t('toastWelcome'), 4600);
+      return;
     }
-    this._enterPlayingState();
-    this._saveProgress();
-    this._showToast(t('toastWelcome'), 4600);
+    // Normal New Game enters BRIEFING in the 3D Workshop with timer paused at 00:00.00!
+    this._enterBriefingState();
   }
 
   _continueGame() {
@@ -1164,6 +1510,12 @@ class SantaPhotonicsGame {
       );
     }
 
+    if (typeof save.runTimerSec === 'number' && Number.isFinite(save.runTimerSec)) {
+      this.runTimerSec = Math.max(0, save.runTimerSec);
+    }
+    if (typeof save.runCratesSmashed === 'number' && Number.isFinite(save.runCratesSmashed)) {
+      this.runCratesSmashed = Math.max(0, Math.floor(save.runCratesSmashed));
+    }
     this._renderChecklist();
     this._updatePhaseUI();
     this._enterPlayingState();
@@ -1189,6 +1541,169 @@ class SantaPhotonicsGame {
     this.exitModalOpen = false;
     this.exitModalFarewell = false;
     this.ui.exitModal.classList.remove('open');
+  }
+
+  // =========================================================================
+  // LOCALSTORAGE TOP-5 HALL OF RECORDS (santa_photonic_records_v1)
+  // =========================================================================
+  _readRecords() {
+    try {
+      const raw = localStorage.getItem(RECORDS_KEY);
+      if (!raw) return [];
+      const arr = JSON.parse(raw);
+      if (!Array.isArray(arr)) return [];
+      return arr
+        .filter((r) => r && typeof r.timeMs === 'number' && Number.isFinite(r.timeMs) && r.timeMs > 0)
+        .map((r) => ({
+          timeMs: Math.round(r.timeMs),
+          crates: typeof r.crates === 'number' && Number.isFinite(r.crates) ? Math.max(0, Math.floor(r.crates)) : 0,
+          date: typeof r.date === 'string' && r.date ? r.date : new Date().toISOString().slice(0, 10),
+        }))
+        .sort((a, b) => a.timeMs - b.timeMs)
+        .slice(0, 5);
+    } catch {
+      return [];
+    }
+  }
+
+  _recordCompletedRun() {
+    if (this.runRecordSaved) return;
+    this.runRecordSaved = true;
+    const entry = {
+      timeMs: Math.max(100, Math.round(this.runTimerSec * 1000)),
+      crates: this.runCratesSmashed,
+      date: new Date().toISOString().slice(0, 10),
+    };
+    const next = [...this._readRecords(), entry]
+      .sort((a, b) => a.timeMs - b.timeMs)
+      .slice(0, 5);
+    try {
+      localStorage.setItem(RECORDS_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore private-mode storage restrictions
+    }
+  }
+
+  _openRecordsModal() {
+    this.recordsModalOpen = true;
+    if (this.ui.recordsResetConfirmBar) {
+      this.ui.recordsResetConfirmBar.classList.remove('open');
+    }
+    this._renderRecordsModal();
+    if (this.ui.recordsModal) {
+      this.ui.recordsModal.classList.add('open');
+    }
+  }
+
+  _closeRecordsModal() {
+    this.recordsModalOpen = false;
+    if (this.ui.recordsResetConfirmBar) {
+      this.ui.recordsResetConfirmBar.classList.remove('open');
+    }
+    if (this.ui.recordsModal) {
+      this.ui.recordsModal.classList.remove('open');
+    }
+  }
+
+  _renderRecordsModal() {
+    const records = this._readRecords();
+    const hasRecords = records.length > 0;
+
+    if (this.ui.recordsPbTime) {
+      this.ui.recordsPbTime.textContent = hasRecords
+        ? this._formatRunTime(records[0].timeMs / 1000)
+        : '--:--.--';
+    }
+    if (this.ui.recordsPbCrates) {
+      this.ui.recordsPbCrates.textContent = hasRecords ? `💥 ${records[0].crates}` : '--';
+    }
+
+    if (this.ui.recordsTable) {
+      this.ui.recordsTable.style.display = hasRecords ? 'table' : 'none';
+    }
+    if (this.ui.recordsEmpty) {
+      this.ui.recordsEmpty.style.display = hasRecords ? 'none' : 'flex';
+    }
+    if (this.ui.recordsTbody) {
+      this.ui.recordsTbody.innerHTML = '';
+      records.forEach((rec, idx) => {
+        const tr = document.createElement('tr');
+        tr.className = `rank-${idx + 1}`;
+        tr.innerHTML = `
+          <td><span class="rank-pill">#${idx + 1}</span></td>
+          <td>${this._formatRunTime(rec.timeMs / 1000)}</td>
+          <td>💥 ${rec.crates}</td>
+          <td>${rec.date}</td>
+        `;
+        this.ui.recordsTbody.appendChild(tr);
+      });
+    }
+
+    if (this.ui.btnRecordsCopy) {
+      this.ui.btnRecordsCopy.disabled = !hasRecords;
+      clearTimeout(this._copyBtnTimer);
+      this.ui.btnRecordsCopy.textContent = t('recordsCopyBtn');
+    }
+    if (this.ui.btnRecordsReset) {
+      this.ui.btnRecordsReset.disabled = !hasRecords;
+    }
+  }
+
+  _copyBestRecord() {
+    const records = this._readRecords();
+    if (!records.length) return;
+    const best = records[0];
+    const shareText = t('recordsShareText', {
+      time: this._formatRunTime(best.timeMs / 1000),
+      crates: best.crates,
+    });
+
+    const onCopied = () => {
+      if (this.ui.btnRecordsCopy) {
+        this.ui.btnRecordsCopy.textContent = t('recordsCopiedBtn');
+        clearTimeout(this._copyBtnTimer);
+        this._copyBtnTimer = setTimeout(() => {
+          if (this.ui.btnRecordsCopy) this.ui.btnRecordsCopy.textContent = t('recordsCopyBtn');
+        }, 2200);
+      }
+    };
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(shareText).then(onCopied).catch(() => {
+        this._fallbackCopyText(shareText);
+        onCopied();
+      });
+    } else {
+      this._fallbackCopyText(shareText);
+      onCopied();
+    }
+  }
+
+  _fallbackCopyText(text) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    } catch {
+      // ignore
+    }
+  }
+
+  _clearAllRecords() {
+    try {
+      localStorage.removeItem(RECORDS_KEY);
+    } catch {
+      // ignore
+    }
+    if (this.ui.recordsResetConfirmBar) {
+      this.ui.recordsResetConfirmBar.classList.remove('open');
+    }
+    this._renderRecordsModal();
   }
 
   _toggleCamViewMode(forceMode = null) {
@@ -1953,6 +2468,7 @@ class SantaPhotonicsGame {
   }
 
   _onCratesSmashed(brokenCount, heavyCount) {
+    this.runCratesSmashed += brokenCount;
     this.crushCombo += brokenCount;
     this.crushComboTimer = 3.2;
 
@@ -1996,6 +2512,12 @@ class SantaPhotonicsGame {
     this.engrave.reset();
     this._closeModuleInfo();
     this._resetCrushCombo();
+    this.runTimerSec = 0;
+    this.runTimerCleared = false;
+    this.runCratesSmashed = 0;
+    this.runRecordSaved = false;
+    this.runTimerActive = this.gameState === 'PLAYING';
+    this._updateSpeedrunTimerUI();
 
     this.ui.laserPanel.classList.remove('open');
     this.ui.engraveHud.classList.remove('open');
@@ -2113,7 +2635,22 @@ class SantaPhotonicsGame {
 
     if (this.gameState === 'WORKSHOP_TOUR') {
       this._updateMenuCamera(dt);
+    } else if (this.gameState === 'BRIEFING') {
+      // Gentle living showcase sway inside the 3D Workshop while timer stays frozen at 00:00.00
+      this._updateBriefingTypewriter(dt);
+      const swayX = Math.sin(this.elapsed * 0.55) * 0.28;
+      const swayY = Math.cos(this.elapsed * 0.42) * 0.12;
+      this.camera.position.set(
+        this.briefingCamBasePos.x + swayX,
+        this.briefingCamBasePos.y + swayY,
+        this.briefingCamBasePos.z
+      );
+      this.camera.lookAt(this.briefingCamLookAt);
     } else {
+      if (this.runTimerActive && !this.runTimerCleared) {
+        this.runTimerSec += dt;
+        this._updateSpeedrunTimerUI();
+      }
       this._evaluateInteractions();
       this._updateCamera(dt);
       this._updateRadarAndSpeedometer();

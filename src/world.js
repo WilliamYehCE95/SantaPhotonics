@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { MODULE_DEFS, createModuleShowcase } from './machine.js?v=14';
+import { MODULE_DEFS, createModuleShowcase } from './machine.js?v=17';
 
 /**
  * Shared 4-Step Cel-Shading Gradient Map (BotW stylized crisp toon shading)

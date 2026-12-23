@@ -189,11 +189,18 @@
       text-shadow: 0 0 10px rgba(34, 211, 238, 0.7);
     }
 
-    .lang-toggle-btn.comic-style {
+    .menu-top-right {
       position: fixed;
       top: 22px;
       right: 26px;
       z-index: 7;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      pointer-events: none;
+    }
+
+    .lang-toggle-btn.comic-style {
       padding: 8px 15px;
       border-radius: 4px;
       background: rgba(5, 8, 14, 0.92);
@@ -205,6 +212,33 @@
     .lang-toggle-btn.comic-style:hover {
       border-color: var(--cyan);
       box-shadow: 4px 4px 0 #000000, 0 0 16px rgba(34, 211, 238, 0.35);
+    }
+
+    #btn-menu-scores {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 16px;
+      border-radius: 4px;
+      background: rgba(5, 8, 14, 0.92);
+      border: 2px solid #fbbf24;
+      color: #fef08a;
+      font-family: 'Noto Sans TC', 'JetBrains Mono', sans-serif;
+      font-size: 13px;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+      box-shadow: 4px 4px 0 #000000;
+      transition: transform 0.14s ease, border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+    }
+
+    #btn-menu-scores:hover {
+      transform: translate(-1px, -1px);
+      border-color: #38bdf8;
+      background: rgba(15, 23, 42, 0.96);
+      color: #ffffff;
+      box-shadow: 5px 5px 0 #000000, 0 0 18px rgba(251, 191, 36, 0.45);
     }
 
     #checklist-toggle {
@@ -1474,10 +1508,360 @@
     }
 
     body.state-menu .in-game-hud,
-    body.state-tour .in-game-hud {
+    body.state-tour .in-game-hud,
+    body.state-briefing .in-game-hud {
       opacity: 0 !important;
       visibility: hidden !important;
       pointer-events: none !important;
+    }
+
+    /* =====================================================================
+       Speedrun Timer HUD (Top-Center, Paused in BRIEFING -> Active in PLAYING)
+       ===================================================================== */
+    #speedrun-timer {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 36;
+      display: none;
+      align-items: center;
+      gap: 10px;
+      padding: 7px 16px;
+      border-radius: 999px;
+      background: rgba(10, 16, 28, 0.88);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1.5px solid rgba(56, 189, 248, 0.62);
+      box-shadow: 0 6px 22px rgba(0, 0, 0, 0.42), 0 0 18px rgba(34, 211, 238, 0.18);
+      pointer-events: none;
+      font-family: 'JetBrains Mono', 'Noto Sans TC', sans-serif;
+    }
+
+    body:not(.state-menu):not(.state-tour) #speedrun-timer {
+      display: inline-flex;
+    }
+
+    #speedrun-timer.standby {
+      border-color: rgba(251, 191, 36, 0.72);
+      box-shadow: 0 6px 22px rgba(0, 0, 0, 0.42), 0 0 18px rgba(251, 191, 36, 0.22);
+    }
+
+    #speedrun-timer.cleared {
+      border-color: #34d399;
+      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45), 0 0 22px rgba(16, 185, 129, 0.35);
+    }
+
+    .timer-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #22d3ee;
+      box-shadow: 0 0 10px #22d3ee;
+      animation: pulse 1.2s ease-in-out infinite;
+    }
+
+    #speedrun-timer.standby .timer-dot {
+      background: #fbbf24;
+      box-shadow: 0 0 10px #fbbf24;
+      animation: none;
+    }
+
+    #speedrun-timer.cleared .timer-dot {
+      background: #34d399;
+      box-shadow: 0 0 10px #34d399;
+      animation: none;
+    }
+
+    #speedrun-timer-tag {
+      font-size: 10.5px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      color: #94a3b8;
+      text-transform: uppercase;
+    }
+
+    #speedrun-timer.standby #speedrun-timer-tag {
+      color: #fde047;
+    }
+
+    #speedrun-timer-val {
+      font-size: 17px;
+      font-weight: 900;
+      color: #ffffff;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.04em;
+      text-shadow: 0 0 10px rgba(34, 211, 238, 0.45);
+    }
+
+    #speedrun-timer.standby #speedrun-timer-val {
+      color: #fef08a;
+      text-shadow: none;
+    }
+
+    /* =====================================================================
+       Frank Miller Comic Mission Briefing Overlay (BRIEFING State)
+       ===================================================================== */
+    #briefing-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 48;
+      display: none;
+      pointer-events: none;
+    }
+
+    body.state-briefing #briefing-overlay {
+      display: block;
+    }
+
+    #btn-lang-briefing {
+      position: fixed;
+      top: 18px;
+      right: 22px;
+      z-index: 50;
+    }
+
+    #briefing-dialog {
+      position: fixed;
+      left: 50%;
+      bottom: 24px;
+      transform: translateX(-50%);
+      width: 730px;
+      max-width: calc(100vw - 28px);
+      pointer-events: auto;
+      filter: drop-shadow(8px 8px 0 #000000) drop-shadow(0 0 28px rgba(56, 189, 248, 0.25));
+      animation: briefingSlam 0.34s cubic-bezier(0.18, 1.18, 0.32, 1) both;
+    }
+
+    @keyframes briefingSlam {
+      0% { opacity: 0; transform: translateX(-50%) translateY(28px) scale(0.92); }
+      70% { opacity: 1; transform: translateX(-50%) translateY(-4px) scale(1.015); }
+      100% { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+    }
+
+    .briefing-frame {
+      background: linear-gradient(125deg, #fbbf24 0%, #38bdf8 48%, #22d3ee 100%);
+      padding: 3px;
+      clip-path: polygon(0 0, calc(100% - 20px) 0, 100% 20px, 100% 100%, 18px 100%, 0 calc(100% - 18px));
+    }
+
+    .briefing-inner {
+      background: linear-gradient(155deg, rgba(15, 23, 42, 0.96), rgba(7, 11, 22, 0.95));
+      padding: 18px 22px 16px;
+      clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 16px 100%, 0 calc(100% - 16px));
+      display: grid;
+      grid-template-columns: 128px 1fr;
+      gap: 18px;
+      align-items: stretch;
+    }
+
+    .briefing-portrait-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-right: 14px;
+      border-right: 2px solid rgba(56, 189, 248, 0.28);
+    }
+
+    .briefing-avatar-box {
+      width: 108px;
+      height: 108px;
+      background: radial-gradient(circle at 50% 38%, rgba(56, 189, 248, 0.28), rgba(15, 23, 42, 0.96) 72%);
+      border: 2.5px solid #fbbf24;
+      box-shadow: 4px 4px 0 #000000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .briefing-nameplate {
+      width: 100%;
+      text-align: center;
+      padding: 4px 5px;
+      background: #020617;
+      border: 1.5px solid #38bdf8;
+      color: #fde047;
+      font-family: 'JetBrains Mono', 'Noto Sans TC', sans-serif;
+      font-size: 9.5px;
+      font-weight: 900;
+      letter-spacing: 0.05em;
+      line-height: 1.25;
+      text-transform: uppercase;
+    }
+
+    .briefing-content-col {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .briefing-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+      padding-bottom: 8px;
+      border-bottom: 2px solid rgba(251, 191, 36, 0.35);
+    }
+
+    #briefing-title {
+      font-size: 19px;
+      font-weight: 900;
+      color: #ffffff;
+      letter-spacing: 0.03em;
+      text-shadow: 2px 2px 0 #000000, 0 0 14px rgba(56, 189, 248, 0.45);
+      line-height: 1.2;
+    }
+
+    #btn-briefing-skip {
+      flex-shrink: 0;
+      padding: 4px 10px;
+      border-radius: 4px;
+      background: rgba(30, 41, 59, 0.85);
+      border: 1.5px solid rgba(148, 163, 184, 0.55);
+      color: #cbd5e1;
+      font-family: 'JetBrains Mono', 'Noto Sans TC', sans-serif;
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+    }
+
+    #btn-briefing-skip:hover {
+      border-color: #38bdf8;
+      color: #ffffff;
+      background: rgba(14, 116, 144, 0.45);
+    }
+
+    #briefing-text {
+      font-size: 13.8px;
+      line-height: 1.65;
+      color: #e2e8f0;
+      min-height: 92px;
+      cursor: pointer;
+      margin-bottom: 12px;
+      user-select: none;
+    }
+
+    #briefing-text strong {
+      color: #fde047;
+      font-weight: 900;
+      text-shadow: 0 0 10px rgba(251, 191, 36, 0.35);
+    }
+
+    .briefing-caret {
+      display: inline-block;
+      width: 8px;
+      height: 14px;
+      margin-left: 3px;
+      vertical-align: -2px;
+      background: #22d3ee;
+      animation: caretBlink 0.7s steps(2, start) infinite;
+    }
+
+    @keyframes caretBlink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0; }
+    }
+
+    .briefing-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .briefing-meta-col {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    #briefing-timer-hold {
+      font-family: 'JetBrains Mono', 'Noto Sans TC', sans-serif;
+      font-size: 11.5px;
+      font-weight: 800;
+      color: #fbbf24;
+      letter-spacing: 0.04em;
+    }
+
+    #briefing-click-tip {
+      font-size: 10.5px;
+      color: #94a3b8;
+    }
+
+    #btn-briefing-start {
+      position: relative;
+      padding: 10px 22px;
+      border: 2.5px solid #ffffff;
+      background: linear-gradient(135deg, #22d3ee 0%, #0284c7 100%);
+      color: #03111c;
+      font-family: 'Noto Sans TC', 'JetBrains Mono', sans-serif;
+      font-size: 15px;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+      transform: skewX(-8deg);
+      box-shadow: 5px 5px 0 #000000, 0 0 22px rgba(34, 211, 238, 0.45);
+      transition: transform 0.14s ease, box-shadow 0.14s ease, background 0.14s ease;
+    }
+
+    #btn-briefing-start > span {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transform: skewX(8deg);
+    }
+
+    #btn-briefing-start kbd {
+      background: rgba(3, 17, 28, 0.85);
+      border-color: rgba(255, 255, 255, 0.5);
+      color: #fde047;
+      font-size: 10.5px;
+    }
+
+    #btn-briefing-start:hover {
+      transform: skewX(-8deg) translate(-2px, -2px);
+      background: linear-gradient(135deg, #fde047 0%, #f59e0b 100%);
+      box-shadow: 7px 7px 0 #000000, 0 0 28px rgba(251, 191, 36, 0.65);
+    }
+
+    #mission-clear-time {
+      margin-bottom: 10px;
+      font-family: 'JetBrains Mono', 'Noto Sans TC', sans-serif;
+      font-size: 14px;
+      font-weight: 800;
+      color: #fde047;
+      letter-spacing: 0.06em;
+    }
+
+    @media (max-width: 640px) {
+      .briefing-inner {
+        grid-template-columns: 1fr;
+        padding: 14px 16px;
+      }
+      .briefing-portrait-col {
+        flex-direction: row;
+        justify-content: flex-start;
+        padding-right: 0;
+        padding-bottom: 8px;
+        border-right: none;
+        border-bottom: 2px solid rgba(56, 189, 248, 0.25);
+      }
+      .briefing-avatar-box {
+        width: 58px;
+        height: 58px;
+      }
+      .briefing-nameplate {
+        width: auto;
+        padding: 5px 10px;
+      }
     }
 
     /* =====================================================================
@@ -2042,6 +2426,293 @@
       line-height: 1.6;
       margin-bottom: 20px;
     }
+
+    /* =====================================================================
+       Frank Miller Comic Records / Scores Modal
+       ===================================================================== */
+    #records-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 88;
+      background: rgba(3, 6, 14, 0.82);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      pointer-events: auto;
+    }
+
+    #records-modal.open {
+      display: flex;
+    }
+
+    .records-card-wrap {
+      width: 530px;
+      max-width: 100%;
+      filter: drop-shadow(8px 8px 0 #000000) drop-shadow(0 0 28px rgba(56, 189, 248, 0.25));
+      animation: comicInfoPop 0.26s cubic-bezier(0.22, 1.2, 0.36, 1) forwards;
+    }
+
+    .records-frame {
+      background: linear-gradient(130deg, #fbbf24 0%, #38bdf8 55%, #22d3ee 100%);
+      padding: 3px;
+      clip-path: polygon(0 0, calc(100% - 20px) 0, 100% 20px, 100% 100%, 18px 100%, 0 calc(100% - 18px));
+    }
+
+    .records-inner {
+      background: linear-gradient(160deg, rgba(15, 23, 42, 0.98), rgba(7, 11, 22, 0.97));
+      padding: 20px 22px 18px;
+      clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 16px 100%, 0 calc(100% - 16px));
+    }
+
+    .records-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+      padding-bottom: 10px;
+      border-bottom: 2px solid rgba(251, 191, 36, 0.35);
+    }
+
+    #records-title {
+      font-size: 19px;
+      font-weight: 900;
+      color: #ffffff;
+      letter-spacing: 0.04em;
+      text-shadow: 2px 2px 0 #000000, 0 0 14px rgba(251, 191, 36, 0.35);
+    }
+
+    #btn-records-close {
+      width: 28px;
+      height: 28px;
+      border-radius: 4px;
+      border: 1.5px solid rgba(148, 163, 184, 0.55);
+      background: rgba(15, 23, 42, 0.9);
+      color: #e2e8f0;
+      font-size: 15px;
+      font-weight: 900;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+
+    #btn-records-close:hover {
+      background: #ef4444;
+      border-color: #fca5a5;
+      color: #ffffff;
+    }
+
+    .records-pb-grid {
+      display: grid;
+      grid-template-columns: 1.35fr 1fr;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .records-pb-box {
+      padding: 12px 14px;
+      background: rgba(2, 6, 23, 0.78);
+      border: 1.5px solid rgba(56, 189, 248, 0.42);
+      border-left: 4px solid #fbbf24;
+      box-shadow: 4px 4px 0 #000000;
+    }
+
+    .records-pb-box.crates {
+      border-left-color: #22d3ee;
+    }
+
+    .records-pb-lbl {
+      font-family: 'JetBrains Mono', 'Noto Sans TC', sans-serif;
+      font-size: 10.5px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      color: #94a3b8;
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+
+    #records-pb-time {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 28px;
+      font-weight: 900;
+      color: #fde047;
+      font-variant-numeric: tabular-nums;
+      text-shadow: 0 0 14px rgba(251, 191, 36, 0.45);
+      line-height: 1.1;
+    }
+
+    #records-pb-crates {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 26px;
+      font-weight: 900;
+      color: #38bdf8;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.1;
+    }
+
+    .records-section-lbl {
+      font-family: 'JetBrains Mono', 'Noto Sans TC', sans-serif;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      color: #38bdf8;
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+
+    .records-table-wrap {
+      background: rgba(2, 6, 23, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      margin-bottom: 14px;
+      min-height: 132px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .records-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: 'JetBrains Mono', 'Noto Sans TC', sans-serif;
+      font-size: 12.5px;
+    }
+
+    .records-table th {
+      text-align: left;
+      padding: 7px 10px;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      color: #94a3b8;
+      border-bottom: 1px solid rgba(56, 189, 248, 0.25);
+      text-transform: uppercase;
+    }
+
+    .records-table td {
+      padding: 8px 10px;
+      color: #e2e8f0;
+      border-bottom: 1px dashed rgba(148, 163, 184, 0.14);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .records-table tr:last-child td {
+      border-bottom: none;
+    }
+
+    .records-table tr.rank-1 td {
+      color: #fef08a;
+      font-weight: 800;
+      background: rgba(251, 191, 36, 0.09);
+    }
+
+    .rank-pill {
+      display: inline-block;
+      min-width: 24px;
+      text-align: center;
+      padding: 1px 6px;
+      border-radius: 3px;
+      font-size: 11px;
+      font-weight: 900;
+      background: rgba(51, 65, 85, 0.8);
+      color: #cbd5e1;
+    }
+
+    tr.rank-1 .rank-pill { background: #fbbf24; color: #1c1003; }
+    tr.rank-2 .rank-pill { background: #cbd5e1; color: #0f172a; }
+    tr.rank-3 .rank-pill { background: #d97706; color: #fff7ed; }
+
+    #records-empty {
+      flex: 1;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 28px 18px;
+      color: #94a3b8;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    #records-reset-confirm-bar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 12px;
+      margin-bottom: 12px;
+      background: rgba(127, 29, 29, 0.42);
+      border: 1.5px solid #f87171;
+      font-size: 12px;
+      color: #fecaca;
+    }
+
+    #records-reset-confirm-bar.open {
+      display: flex;
+    }
+
+    .records-confirm-btns {
+      display: flex;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .records-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .btn-comic-copy {
+      padding: 8px 16px;
+      border: 2px solid #ffffff;
+      background: linear-gradient(135deg, #22d3ee, #0284c7);
+      color: #03111c;
+      font-family: 'Noto Sans TC', 'JetBrains Mono', sans-serif;
+      font-size: 12.5px;
+      font-weight: 900;
+      cursor: pointer;
+      box-shadow: 4px 4px 0 #000000;
+      transition: transform 0.14s ease, filter 0.14s ease, opacity 0.14s ease;
+    }
+
+    .btn-comic-copy:hover:not(:disabled) {
+      transform: translate(-1px, -1px);
+      background: linear-gradient(135deg, #fde047, #f59e0b);
+    }
+
+    .btn-comic-copy:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .btn-comic-danger {
+      padding: 7px 13px;
+      border: 1.5px solid rgba(248, 113, 113, 0.6);
+      background: rgba(30, 41, 59, 0.85);
+      color: #fca5a5;
+      font-family: 'Noto Sans TC', 'JetBrains Mono', sans-serif;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease, opacity 0.14s ease;
+    }
+
+    .btn-comic-danger:hover:not(:disabled) {
+      background: #dc2626;
+      border-color: #fecaca;
+      color: #ffffff;
+    }
+
+    .btn-comic-danger:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
   </style>
   <script type="importmap">
     {
@@ -2074,12 +2745,17 @@
     <!-- Canvas 2D Floating Snow-Dust Motes & Subtle Photonic Arc Sparks -->
     <canvas id="menu-fx-canvas"></canvas>
 
-    <!-- Top-Right Live Language Toggle (繁中 | EN) -->
-    <button class="lang-toggle-btn comic-style" id="btn-lang-menu" type="button" title="切換語言 / Switch Language">
-      <span class="lang-opt" data-lang="zh">繁中</span>
-      <span class="lang-sep">|</span>
-      <span class="lang-opt" data-lang="en">EN</span>
-    </button>
+    <!-- Top-Right Utility Row: Scores Button + Live Language Toggle (繁中 | EN) -->
+    <div class="menu-top-right">
+      <button id="btn-menu-scores" type="button" title="查看戰績 / View Scores">
+        <span>🏆</span><span id="btn-menu-scores-label">查看戰績</span>
+      </button>
+      <button class="lang-toggle-btn comic-style" id="btn-lang-menu" type="button" title="切換語言 / Switch Language">
+        <span class="lang-opt" data-lang="zh">繁中</span>
+        <span class="lang-sep">|</span>
+        <span class="lang-opt" data-lang="en">EN</span>
+      </button>
+    </div>
 
     <!-- Dynamic Comic Logo & 4 Interactive Skewed Noir Buttons -->
     <div id="comic-ui-left">
@@ -2142,6 +2818,60 @@
     <div id="tour-orbit-hint">🖱️ 左鍵旋轉 · 右鍵平移 · 滾輪縮放 — 自由欣賞 3D 工作室與機台藍圖（靜置 3 秒自動環繞）</div>
   </div>
 
+  <!-- Records / Hall of Scores Modal -->
+  <div id="records-modal" role="dialog" aria-modal="true" aria-labelledby="records-title">
+    <div class="records-card-wrap">
+      <div class="records-frame">
+        <div class="records-inner">
+          <div class="records-head">
+            <h2 id="records-title">🏆 光電工程師戰績榜</h2>
+            <button id="btn-records-close" type="button" aria-label="Close">✕</button>
+          </div>
+
+          <div class="records-pb-grid">
+            <div class="records-pb-box">
+              <div class="records-pb-lbl" id="records-pb-lbl">個人最佳 (PB)</div>
+              <div id="records-pb-time">--:--.--</div>
+            </div>
+            <div class="records-pb-box crates">
+              <div class="records-pb-lbl" id="records-crates-lbl">木箱粉碎</div>
+              <div id="records-pb-crates">--</div>
+            </div>
+          </div>
+
+          <div class="records-section-lbl" id="records-top5-lbl">歷史前 5 名紀錄</div>
+          <div class="records-table-wrap">
+            <table class="records-table" id="records-table">
+              <thead>
+                <tr>
+                  <th id="rec-col-rank">名次</th>
+                  <th id="rec-col-time">通關時間</th>
+                  <th id="rec-col-crates">木箱數</th>
+                  <th id="rec-col-date">日期</th>
+                </tr>
+              </thead>
+              <tbody id="records-tbody"></tbody>
+            </table>
+            <div id="records-empty">尚無通關紀錄，快點擊 New Game 挑戰吧！</div>
+          </div>
+
+          <div id="records-reset-confirm-bar">
+            <span id="records-reset-prompt">確定要清除所有本機戰績紀錄嗎？</span>
+            <div class="records-confirm-btns">
+              <button class="btn-comic-danger" id="btn-records-reset-confirm" type="button">確認清除</button>
+              <button class="btn-secondary" id="btn-records-reset-cancel" type="button" style="padding:5px 10px;font-size:11.5px;">取消</button>
+            </div>
+          </div>
+
+          <div class="records-footer">
+            <button class="btn-comic-copy" id="btn-records-copy" type="button">📋 複製最佳戰績</button>
+            <button class="btn-comic-danger" id="btn-records-reset" type="button">🗑 清除紀錄</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Exit Confirmation / Farewell Modal -->
   <div id="exit-modal">
     <div class="exit-card">
@@ -2153,6 +2883,79 @@
       </div>
       <div class="btn-row" id="exit-farewell-actions" style="display:none;">
         <button class="btn-primary" id="btn-exit-return">🔄 返回漫畫主選單</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top-Center Fair Speedrun Timer (Paused at 00:00.00 during BRIEFING, Active on PLAYING) -->
+  <div id="speedrun-timer" class="standby" aria-live="off">
+    <span class="timer-dot"></span>
+    <span id="speedrun-timer-tag">待命暫停</span>
+    <span id="speedrun-timer-val">00:00.00</span>
+  </div>
+
+  <!-- Frank Miller Comic Mission Briefing Dialog (BRIEFING State) -->
+  <div id="briefing-overlay" role="dialog" aria-modal="true" aria-labelledby="briefing-title">
+    <button class="lang-toggle-btn" id="btn-lang-briefing" type="button" title="切換語言 / Switch Language">
+      <span class="lang-opt" data-lang="zh">繁中</span>
+      <span class="lang-sep">|</span>
+      <span class="lang-opt" data-lang="en">EN</span>
+    </button>
+
+    <div id="briefing-dialog">
+      <div class="briefing-frame">
+        <div class="briefing-inner">
+          <div class="briefing-portrait-col">
+            <div class="briefing-avatar-box" aria-hidden="true">
+              <!-- Stylized Comic Portrait Emblem: Chief Engineer Kingpin Santa -->
+              <svg viewBox="0 0 100 100" width="98" height="98" xmlns="http://www.w3.org/2000/svg">
+                <rect width="100" height="100" fill="#0b1324"/>
+                <path d="M4 100 C8 74, 24 66, 50 66 C76 66, 92 74, 96 100 Z" fill="#b91c1c" stroke="#020617" stroke-width="3"/>
+                <path d="M26 68 L36 68 L38 100 L24 100 Z" fill="#3b6998" stroke="#020617" stroke-width="2.5"/>
+                <path d="M64 68 L74 68 L76 100 L62 100 Z" fill="#3b6998" stroke="#020617" stroke-width="2.5"/>
+                <rect x="33" y="82" width="34" height="18" fill="#3b6998" stroke="#020617" stroke-width="2.5"/>
+                <circle cx="34" cy="84" r="3" fill="#fbbf24"/>
+                <circle cx="66" cy="84" r="3" fill="#fbbf24"/>
+                <circle cx="50" cy="48" r="19" fill="#fed7aa" stroke="#020617" stroke-width="2.5"/>
+                <path d="M28 49 C26 70, 38 84, 50 86 C62 84, 74 70, 72 49 C64 56, 36 56, 28 49 Z" fill="#f8fafc" stroke="#020617" stroke-width="2.5"/>
+                <path d="M41 58 Q50 67 59 58 Z" fill="#7f1d1d" stroke="#020617" stroke-width="1.8"/>
+                <circle cx="50" cy="52" r="3.4" fill="#ef4444"/>
+                <circle cx="42" cy="47" r="4.5" fill="none" stroke="#fbbf24" stroke-width="1.8"/>
+                <circle cx="58" cy="47" r="4.5" fill="none" stroke="#fbbf24" stroke-width="1.8"/>
+                <line x1="46.5" y1="47" x2="53.5" y2="47" stroke="#fbbf24" stroke-width="1.6"/>
+                <circle cx="42" cy="47" r="1.4" fill="#0f172a"/>
+                <circle cx="58" cy="47" r="1.4" fill="#0f172a"/>
+                <path d="M27 36 C30 14, 56 10, 78 24 C66 26, 68 34, 73 36 Z" fill="#dc2626" stroke="#020617" stroke-width="2.5"/>
+                <circle cx="80" cy="25" r="5.5" fill="#f8fafc" stroke="#020617" stroke-width="2"/>
+                <rect x="25" y="33" width="50" height="8.5" rx="4" fill="#f8fafc" stroke="#020617" stroke-width="2.2"/>
+                <circle cx="42" cy="31" r="6.5" fill="#1e3a5f" stroke="#d97706" stroke-width="2.6"/>
+                <circle cx="58" cy="31" r="6.5" fill="#1e3a5f" stroke="#d97706" stroke-width="2.6"/>
+                <circle cx="40.5" cy="29.5" r="2" fill="#38bdf8" opacity="0.85"/>
+                <circle cx="56.5" cy="29.5" r="2" fill="#38bdf8" opacity="0.85"/>
+              </svg>
+            </div>
+            <div class="briefing-nameplate" id="briefing-role">總工程師 聖誕老人</div>
+          </div>
+
+          <div class="briefing-content-col">
+            <div class="briefing-head">
+              <h2 id="briefing-title">緊急任務：300萬微米的奇蹟</h2>
+              <button id="btn-briefing-skip" type="button">跳過</button>
+            </div>
+
+            <div id="briefing-text"></div>
+
+            <div class="briefing-footer">
+              <div class="briefing-meta-col">
+                <span id="briefing-timer-hold">⏱ 計時待命中：00:00.00</span>
+                <span id="briefing-click-tip">點擊對話框可立即顯示全文</span>
+              </div>
+              <button id="btn-briefing-start" type="button">
+                <span>🚀 <span id="briefing-start-label">出發收集！</span> <kbd>Enter</kbd></span>
+              </button>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -2363,6 +3166,7 @@
       <div id="mission-complete">
         <div class="badge" id="mission-badge">認證完成 · 已精雕 3,000,000 組微米圖騰</div>
         <h2 id="mission-title">MISSION COMPLETE: 聖誕光電工程師認證達成！</h2>
+        <div id="mission-clear-time"></div>
         <p id="mission-desc">你成功整合了精密花崗岩氣浮雙驅動龍門與高速振鏡光學系統，在剛烤好的薑餅人餅乾上刻出 300 萬個微米級聖誕老人浮雕！拖動上方倍率滑桿可細看微米結構。</p>
         <div class="btn-row">
           <button class="btn-primary" id="btn-replay">🔄 重新遊玩</button>
@@ -2372,6 +3176,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/main.js?v=14"></script>
+  <script type="module" src="./src/main.js?v=17"></script>
 </body>
 </html>
