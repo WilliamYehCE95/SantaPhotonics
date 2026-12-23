@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { t } from './i18n.js?v=17';
+import { t } from './i18n.js?v=20';
 
 /**
  * Generates a high-contrast black Santa silhouette on an offscreen canvas

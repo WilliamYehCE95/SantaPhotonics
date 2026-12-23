@@ -15,9 +15,12 @@ recordings_tmp/
 record_tutorial.mjs
 record_tutorial.py
 
-# Unused high-res design reference / duplicate source images (keeps repo lightweight)
+# Unused high-res design reference / duplicate source images & raw CAD STEP files
 assets/textures/santa_ref.png.png
 assets/textures/title_bg.jpg.jpeg
+*.STEP
+*.step
+*.stp
 
 # OS, Editor & Python temporary files
 .DS_Store

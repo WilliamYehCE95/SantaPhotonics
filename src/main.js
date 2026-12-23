@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { SantaController } from './santa.js?v=17';
-import { MachineAssembly, MODULE_DEFS } from './machine.js?v=17';
-import { SnowWorld } from './world.js?v=17';
-import { EngravingSystem } from './engrave.js?v=17';
-import { t, getLang, toggleLang, onLangChange, getModuleText, getModuleInfo } from './i18n.js?v=17';
+import { SantaController } from './santa.js?v=20';
+import { MachineAssembly, MODULE_DEFS, onAGS15000StageLoaded } from './machine.js?v=20';
+import { SnowWorld } from './world.js?v=20';
+import { EngravingSystem } from './engrave.js?v=20';
+import { t, getLang, toggleLang, onLangChange, getModuleText, getModuleInfo } from './i18n.js?v=20';
 
 const SAVE_KEY = 'santa_photonic_save_v1';
 const RECORDS_KEY = 'santa_photonic_records_v1';
@@ -371,6 +371,8 @@ class SantaPhotonicsGame {
     this.world = new SnowWorld(this.scene);
     this.machine = new MachineAssembly(this.scene);
     this._collectPickableMeshes();
+    // Re-collect Raycaster pickables once async real AGS15000 GLB meshes populate
+    onAGS15000StageLoaded(() => this._collectPickableMeshes());
 
     this.santa = new SantaController(
       this.scene,
@@ -1489,6 +1491,11 @@ class SantaPhotonicsGame {
           m.extraSolid.position.set(0, 0, 0);
           m.extraGhost.visible = false;
         }
+        if (m.staticSolid) {
+          m.staticSolid.visible = true;
+          m.staticSolid.position.set(0, 0, 0);
+          if (m.staticGhost) m.staticGhost.visible = false;
+        }
       }
     }
 
@@ -2232,10 +2239,15 @@ class SantaPhotonicsGame {
   // =========================================================================
   _collectPickableMeshes() {
     this.pickableMeshes = [];
-    // 1) All 7 Ancient Photonic Shrines (altars, columns, floating collectible modules)
+    // 1) All 7 Ancient Photonic Shrines (altars, columns, floating collectible modules incl. async GLBs)
     for (const v of this.world.villages) {
-      if (Array.isArray(v.pickTargets)) {
-        for (const m of v.pickTargets) this.pickableMeshes.push(m);
+      if (v.group) {
+        v.group.traverse((child) => {
+          if (child.isMesh && !child.userData.ignorePick) {
+            child.userData.shrineModuleId = v.def.id;
+            this.pickableMeshes.push(child);
+          }
+        });
       }
     }
     // 2) Workshop central machine (pre-placed welded steel base stand + assembled/ghost modules)
@@ -2247,7 +2259,7 @@ class SantaPhotonicsGame {
         }
       });
       for (const [id, mod] of this.machine.modules.entries()) {
-        for (const grp of [mod.solid, mod.ghost, mod.extraSolid, mod.extraGhost]) {
+        for (const grp of [mod.solid, mod.ghost, mod.extraSolid, mod.extraGhost, mod.staticSolid, mod.staticGhost]) {
           if (!grp) continue;
           grp.traverse((obj) => {
             if (obj.isMesh) obj.userData.shrineModuleId = id;

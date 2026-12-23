@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 /**
  * 7 Collectible Modules Definition (strictly aligned with antigravity_3d.md)
@@ -591,105 +592,243 @@ function buildMasterGraniteDatum(M) {
   return group;
 }
 
-function buildGantryBridgeAndXCarriage(M) {
-  const group = new THREE.Group();
-  group.name = '03_Moving_Gantry_Bridge_Group_Solid';
+// =============================================================================
+// SHARED REAL CAD GLB LOADER & COMIC-TOON STYLIZER FOR AEROTECH AGS15000 STAGE
+// Single source of truth used by BOTH Gear Cabin Shrine & Workshop Machine!
+// =============================================================================
+const AGS15000_GLB_URL = './assets/models/ags15000_stage.glb';
+let _ags15000GlbPromise = null;
+let _sharedToonGrad = null;
+const _ags15000ReadyCallbacks = new Set();
 
-  // Gantry_Air_Bearing_Trucks_x2 riding on granite risers at X = ±4.725, Y = 6.52 .. 7.35
-  const trucksGroup = new THREE.Group();
-  trucksGroup.name = 'Gantry_Air_Bearing_Trucks_x2';
-
-  for (const side of [-1, 1]) {
-    const tx = side * 4.725;
-    const truck = new THREE.Group();
-    truck.position.set(tx, 6.92, 0);
-
-    const body = addBevelLines(
-      new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.72, 2.55), M.silverAnodized),
-      M.bevelEdgeLine
-    );
-    truck.add(body);
-
-    // Side air-bearing pressure manifold & blue accent strip
-    const manifold = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.35, 1.9), M.accentBlue);
-    manifold.position.set(side * 0.72, 0.04, 0);
-    truck.add(manifold);
-
-    // Optical encoder readhead facing riser scale
-    const readhead = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.32, 0.42), M.blackAnodized);
-    readhead.position.set(-side * 0.65, -0.58, 0.4);
-    truck.add(readhead);
-
-    trucksGroup.add(truck);
-  }
-  group.add(trucksGroup);
-
-  // Gantry_Crossbeam (980 x 115 x 135 mm -> 9.80 x 1.15 x 1.35, centered at Y = 7.75)
-  const crossbeam = addBevelLines(
-    new THREE.Mesh(new THREE.BoxGeometry(10.2, 1.35, 1.15), M.blackAnodized),
-    M.bevelEdgeLine
-  );
-  crossbeam.name = 'Gantry_Crossbeam';
-  crossbeam.position.set(0, 7.75, 0);
-  group.add(crossbeam);
-
-  // Silver reinforcement gusset caps at beam ends
-  for (const side of [-1, 1]) {
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.42, 1.24), M.titaniumGrey);
-    cap.position.set(side * 4.85, 7.75, 0);
-    group.add(cap);
-  }
-
-  // Dual_Chrome_Guide_Rails on front (+Z) face of crossbeam + X-axis copper linear motor stator
-  const railsGroup = new THREE.Group();
-  railsGroup.name = 'Dual_Chrome_Guide_Rails';
-
-  for (const ry of [7.28, 8.22]) {
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.14, 0.18), M.chromeRail);
-    rail.position.set(0, ry, 0.64);
-    railsGroup.add(rail);
-  }
-
-  // X-axis amber copper linear stator windings between the two chrome rails
-  const xCoilGeo = new THREE.BoxGeometry(0.36, 0.42, 0.12);
-  for (let i = -9; i <= 9; i++) {
-    const coil = new THREE.Mesh(xCoilGeo, M.copperCoil);
-    coil.position.set(i * 0.44, 7.75, 0.60);
-    railsGroup.add(coil);
-  }
-  group.add(railsGroup);
-
-  enableShadows(group);
-  return group;
+export function onAGS15000StageLoaded(cb) {
+  _ags15000ReadyCallbacks.add(cb);
 }
 
-function buildXAxisCarriage(M) {
-  const group = new THREE.Group();
-  group.name = '04_X_Axis_Optical_Carriage_Solid';
+function getSharedToonGradient() {
+  if (!_sharedToonGrad) _sharedToonGrad = createControllerToonGradient();
+  return _sharedToonGrad;
+}
 
-  const plate = addBevelLines(
-    new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.52, 0.44), M.silverAnodized),
-    M.bevelEdgeLine
-  );
-  plate.position.set(0, 7.75, 0.88);
-  group.add(plate);
+function loadAGS15000RawGLB() {
+  if (!_ags15000GlbPromise) {
+    const loader = new GLTFLoader();
+    _ags15000GlbPromise = new Promise((resolve, reject) => {
+      loader.load(
+        AGS15000_GLB_URL,
+        (gltf) => resolve(gltf.scene),
+        undefined,
+        (err) => {
+          console.error('Failed to load AGS15000 GLB:', err);
+          reject(err);
+        }
+      );
+    });
+  }
+  return _ags15000GlbPromise;
+}
 
-  // Linear bearing blocks hugging upper & lower chrome rails
-  for (const ry of [7.28, 8.22]) {
-    for (const rx of [-0.55, 0.55]) {
-      const block = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.24, 0.26), M.titaniumGrey);
-      block.position.set(rx, ry, 0.72);
-      group.add(block);
-    }
+/**
+ * Classifies and converts every mesh of the real AGS15000 CAD GLB into
+ * lightweight Frank Miller / BotW MeshToonMaterial + #1e293b manga outlines
+ * preserving matte black walls, silver-grey covers, orange-red motor coils & blue accents.
+ */
+function stylizeAGS15000Mesh(mesh, gradMap, outlineMat, edgeMat) {
+  const rawName = `${mesh.name || ''} ${mesh.parent?.name || ''}`.toUpperCase();
+  const srcCol = mesh.material && mesh.material.color ? mesh.material.color : null;
+  const r = srcCol ? srcCol.r : 0.2;
+  const g = srcCol ? srcCol.g : 0.2;
+  const b = srcCol ? srcCol.b : 0.2;
+  const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+
+  // Map authentic CAD part finishes to high-readability cel-shaded industrial tones
+  let targetHex = 0x263142; // Default matte charcoal-black anodized walls & beam
+  if (rawName.includes('GRANITE')) {
+    targetHex = 0x2a3340; // Dark honed granite datum
+  } else if (rawName.includes('-747') || (b > 0.35 && r < 0.12 && g < 0.25)) {
+    targetHex = 0x0077cc; // Signature Aerotech electric blue nameplate accent
+  } else if (
+    (rawName.includes('Y-AXIS') && rawName.includes('BLMH') && !rawName.endsWith('_1') && !rawName.endsWith('_2') && !rawName.endsWith('_3') && !rawName.endsWith('_4') && b > r + 0.08) ||
+    (b > 0.6 && r > 0.45 && g > 0.5)
+  ) {
+    // Side-mounted BLMH linear motor coil/magnet assemblies -> vivid industrial orange-red coils!
+    targetHex = 0xea580c;
+  } else if (rawName.includes('CMS')) {
+    targetHex = 0x334155; // Articulated dark-slate cable drag chains
+  } else if (lum > 0.42) {
+    targetHex = 0xcbd5e1; // Brushed silver-grey anodized covers & linear rails
+  } else if (lum > 0.15) {
+    targetHex = 0x475569; // Medium titanium grey housings
+  } else if (rawName.includes('X-CARR') && !rawName.endsWith('_2')) {
+    targetHex = 0xcbd5e1; // Silver X-axis optical carriage top plate
+  } else {
+    targetHex = 0x222b38; // Crisp matte charcoal-black structural walls & crossbeam
   }
 
-  // Aerotech accent top stripe
-  const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.12, 0.46), M.accentBlue);
-  stripe.position.set(0, 8.50, 0.88);
-  group.add(stripe);
+  mesh.material = new THREE.MeshToonMaterial({
+    color: targetHex,
+    gradientMap: gradMap,
+  });
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
 
-  enableShadows(group);
-  return group;
+  // Compute bounding box to apply clean manga outlines only to 3D volumetric parts (not flat 0-thickness decals)
+  mesh.geometry.computeBoundingBox();
+  const bb = mesh.geometry.boundingBox;
+  const size = bb ? bb.getSize(new THREE.Vector3()) : new THREE.Vector3();
+  const minAxis = Math.min(size.x, size.y, size.z);
+  const maxAxis = Math.max(size.x, size.y, size.z);
+
+  if (minAxis > 0.008 && maxAxis > 0.05) {
+    const hull = new THREE.Mesh(mesh.geometry, outlineMat);
+    hull.scale.setScalar(1.016);
+    hull.userData.skipGhost = true;
+    mesh.add(hull);
+  }
+  if (maxAxis > 0.08 && mesh.geometry.attributes.position.count < 12000) {
+    const edges = new THREE.EdgesGeometry(mesh.geometry, 35);
+    const lines = new THREE.LineSegments(edges, edgeMat);
+    lines.userData.skipGhost = true;
+    mesh.add(lines);
+  }
+}
+
+/**
+ * Shared Single-Source Factory for the REAL Aerotech AGS15000 CAD Stage (ags15000_stage.glb)
+ * Used identically by BOTH:
+ *   1) Gear Cabin Shrine showcase (`createModuleShowcase('gantry')` -> mode='showcase')
+ *   2) Workshop assembled machine (`MachineAssembly._buildHierarchy()` -> mode='workshop')
+ *
+ * Returns synchronous container groups immediately, and populates them once the cached GLB resolves.
+ */
+function buildAGS15000GantrySystem(M, { mode = 'workshop', onPopulated = null } = {}) {
+  const staticGroup = new THREE.Group();
+  staticGroup.name = 'AGS15000_Static_Rails_Solid';
+
+  const bridgeGroup = new THREE.Group();
+  bridgeGroup.name = '03_Moving_Gantry_Bridge_Group_Solid';
+
+  const carriageGroup = new THREE.Group();
+  carriageGroup.name = '04_X_Axis_Optical_Carriage_Solid';
+
+  // Lightweight temporary bounding box placeholder for initial Ghost Blueprint before GLB finishes (~40ms)
+  if (mode === 'workshop') {
+    const placeholder = new THREE.Mesh(
+      new THREE.BoxGeometry(10.6, 1.35, 1.15),
+      M.blackAnodized
+    );
+    placeholder.position.set(0, 7.78, 0);
+    placeholder.userData.isPlaceholder = true;
+    bridgeGroup.add(placeholder);
+  }
+
+  loadAGS15000RawGLB().then((rawScene) => {
+    const gradMap = getSharedToonGradient();
+    const outlineMat = new THREE.MeshBasicMaterial({ color: 0x1e293b, side: THREE.BackSide });
+    const edgeMat = new THREE.LineBasicMaterial({
+      color: 0x1e293b,
+      transparent: true,
+      opacity: 0.45,
+    });
+
+    // Clear any temporary placeholder mesh
+    for (const grp of [staticGroup, bridgeGroup, carriageGroup]) {
+      for (let i = grp.children.length - 1; i >= 0; i--) {
+        if (grp.children[i].userData.isPlaceholder) grp.remove(grp.children[i]);
+      }
+    }
+
+    const cloned = rawScene.clone(true);
+    const meshes = [];
+    cloned.updateMatrixWorld(true);
+    cloned.traverse((obj) => {
+      if (obj.isMesh) meshes.push(obj);
+    });
+
+    if (mode === 'showcase') {
+      // Shrine Showcase: display the COMPLETE authentic AGS15000 CAD stage centered & scaled cleanly!
+      const stageRoot = new THREE.Group();
+      stageRoot.name = 'AGS15000_CAD_Showcase';
+      for (const mesh of meshes) {
+        const baked = mesh.clone();
+        baked.geometry = mesh.geometry.clone();
+        baked.geometry.applyMatrix4(mesh.matrixWorld);
+        baked.position.set(0, 0, 0);
+        baked.rotation.set(0, 0, 0);
+        baked.scale.set(1, 1, 1);
+        stylizeAGS15000Mesh(baked, gradMap, outlineMat, edgeMat);
+        stageRoot.add(baked);
+      }
+
+      // Normalize to prominent shrine display size (4.8 units across) centered nicely on altar
+      const box = new THREE.Box3().setFromObject(stageRoot);
+      const center = box.getCenter(new THREE.Vector3());
+      const size = box.getSize(new THREE.Vector3());
+      const scale = 4.85 / Math.max(size.x, size.y, size.z, 0.001);
+      stageRoot.position.sub(center).multiplyScalar(scale);
+      stageRoot.scale.setScalar(scale);
+      bridgeGroup.add(stageRoot);
+    } else {
+      // Workshop Machine: scale real CAD rails (1.466m span) to exact Workshop granite riser span (9.45 units)!
+      // Scale = 6.446 -> X-carriage center (Y=0.716m) lands right at Y=7.77 to mate with 05_Z_Axis_And_Galvo_Head!
+      const S = 6.446;
+      const baseYOffset = 3.16;
+      const matToWorkshop = new THREE.Matrix4().compose(
+        new THREE.Vector3(0, baseYOffset, 0),
+        new THREE.Quaternion(),
+        new THREE.Vector3(S, S, S)
+      );
+      // Offset moving bridge/carriage meshes by -gantryCenterZ so they align in gantryNode local frame
+      const matToGantryLocal = new THREE.Matrix4().compose(
+        new THREE.Vector3(0, baseYOffset, 2.02),
+        new THREE.Quaternion(),
+        new THREE.Vector3(S, S, S)
+      );
+
+      for (const mesh of meshes) {
+        const upName = `${mesh.name || ''} ${mesh.parent?.name || ''}`.toUpperCase();
+        // Exclude duplicate granite block inside Workshop (02_Master_Granite_Datum is its own module!)
+        if (upName.includes('GRANITE')) continue;
+
+        const baked = mesh.clone();
+        baked.geometry = mesh.geometry.clone();
+        baked.geometry.applyMatrix4(mesh.matrixWorld);
+
+        const isXCarriage = upName.includes('X-CARR');
+        const isMovingBridge =
+          upName.includes('X-AXIS') ||
+          upName.includes('X-CMS') ||
+          upName.includes('Y-CARR');
+
+        if (isXCarriage) {
+          baked.geometry.applyMatrix4(matToGantryLocal);
+        } else if (isMovingBridge) {
+          baked.geometry.applyMatrix4(matToGantryLocal);
+        } else {
+          // Stationary Y-axis side linear motors, rails & Y-CMS energy chain mounted onto granite risers!
+          baked.geometry.applyMatrix4(matToWorkshop);
+        }
+
+        baked.position.set(0, 0, 0);
+        baked.rotation.set(0, 0, 0);
+        baked.scale.set(1, 1, 1);
+        stylizeAGS15000Mesh(baked, gradMap, outlineMat, edgeMat);
+
+        if (isXCarriage) {
+          carriageGroup.add(baked);
+        } else if (isMovingBridge) {
+          bridgeGroup.add(baked);
+        } else {
+          staticGroup.add(baked);
+        }
+      }
+    }
+
+    if (onPopulated) onPopulated({ staticGroup, bridgeGroup, carriageGroup });
+    for (const cb of _ags15000ReadyCallbacks) cb();
+  });
+
+  return { staticGroup, bridgeGroup, carriageGroup };
 }
 
 function buildZAxisAndGalvoHead(M) {
@@ -955,42 +1094,307 @@ function buildLaserCavity(M) {
   return group;
 }
 
+function createControllerToonGradient() {
+  const levels = [96, 168, 224, 255];
+  const data = new Uint8Array(levels.length * 4);
+  for (let i = 0; i < levels.length; i++) {
+    const v = levels[i];
+    data[i * 4] = v;
+    data[i * 4 + 1] = v;
+    data[i * 4 + 2] = v;
+    data[i * 4 + 3] = 255;
+  }
+  const tex = new THREE.DataTexture(data, levels.length, 1, THREE.RGBAFormat);
+  tex.minFilter = THREE.NearestFilter;
+  tex.magFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Aerotech Automation1 XC6e Industrial Front-Panel Silkscreen CanvasTexture
+ */
+function createXC6eFrontPanelTexture() {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 768;
+  const ctx = c.getContext('2d');
+
+  // 1) Clean matte off-white / ultra-light cool grey front panel (#edf2f7)
+  ctx.fillStyle = '#edf2f7';
+  ctx.fillRect(0, 0, 512, 768);
+
+  // Subtle recessed border bevel line
+  ctx.strokeStyle = '#cbd5e1';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(4, 4, 504, 760);
+
+  // 2) Left vertical cool-grey accent strip (#b0bec5)
+  const stripW = 122;
+  ctx.fillStyle = '#b0bec5';
+  ctx.fillRect(10, 10, stripW, 748);
+
+  // Crisp vertical divider seam between left strip & white face
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillRect(132, 10, 3, 748);
+
+  // Vertical branding text on left cool-grey strip ("AEROTECH AUTOMATION 1")
+  ctx.save();
+  ctx.translate(64, 340);
+  ctx.rotate(-Math.PI / 2);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#1e293b';
+  ctx.font = '900 32px "JetBrains Mono", sans-serif';
+  ctx.fillText('AEROTECH', 88, -14);
+  ctx.fillStyle = '#334155';
+  ctx.font = '700 22px "JetBrains Mono", sans-serif';
+  ctx.fillText('AUTOMATION 1', 74, 22);
+  ctx.restore();
+
+  // Bottom electric-blue model badge (#0077cc) with crisp white "XC6e" text
+  ctx.fillStyle = '#0077cc';
+  ctx.fillRect(10, 628, stripW, 130);
+  ctx.fillStyle = '#005fa3';
+  ctx.fillRect(10, 628, stripW, 8);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 36px "JetBrains Mono", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('XC6e', 10 + stripW / 2, 696);
+
+  // 3) Top Status LED Silkscreen Row (EN / FLT / PWR / BUS)
+  ctx.fillStyle = '#334155';
+  ctx.fillRect(156, 26, 326, 54);
+  ctx.fillStyle = '#1e293b';
+  ctx.fillRect(160, 30, 318, 46);
+
+  const leds = [
+    { label: 'PWR', color: '#22c55e', glow: true, x: 196 },
+    { label: 'EN',  color: '#22c55e', glow: true, x: 266 },
+    { label: 'BUS', color: '#38bdf8', glow: true, x: 336 },
+    { label: 'FLT', color: '#475569', glow: false, x: 406 },
+  ];
+  ctx.font = '700 13px "JetBrains Mono", monospace';
+  ctx.textAlign = 'center';
+  for (const led of leds) {
+    if (led.glow) {
+      ctx.fillStyle = led.color;
+      ctx.globalAlpha = 0.35;
+      ctx.beginPath();
+      ctx.arc(led.x, 46, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1.0;
+    }
+    ctx.fillStyle = led.color;
+    ctx.beginPath();
+    ctx.arc(led.x, 46, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillText(led.label, led.x, 66);
+  }
+
+  // 4) Center Column Silkscreen Labels above the 3 black square terminal blocks
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#334155';
+  ctx.font = '800 14px "JetBrains Mono", monospace';
+  ctx.fillText('MOTOR SUPPLY', 164, 128);
+  ctx.fillText('DC BUS LINK', 164, 326);
+  ctx.fillText('MOTOR OUTPUT', 164, 524);
+
+  // Subtle silkscreen guide frames around center terminal block footprints
+  ctx.strokeStyle = '#94a3b8';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(162, 138, 174, 146);
+  ctx.strokeRect(162, 336, 174, 146);
+  ctx.strokeRect(162, 534, 174, 146);
+
+  // 5) Right Column Silkscreen Labels (Optical HyperWire + Twin D-Sub)
+  ctx.fillStyle = '#334155';
+  ctx.font = '800 13px "JetBrains Mono", monospace';
+  ctx.fillText('HYPERWIRE', 368, 128);
+  ctx.fillText('AUX I/O', 376, 344);
+  ctx.fillText('FEEDBACK', 370, 536);
+
+  // Subtle CE / Safety grounding markings near bottom-right
+  ctx.fillStyle = '#64748b';
+  ctx.font = '700 13px "JetBrains Mono", monospace';
+  ctx.fillText('48-320 VDC · PE ⏚', 164, 728);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function buildPrecisionController(M) {
   const group = new THREE.Group();
   group.name = 'Precision_Controller';
 
-  // Sleek multi-axis Aerotech-style motion controller rack (Y: 0 .. 3.6)
-  const chassis = addBevelLines(
-    new THREE.Mesh(new THREE.BoxGeometry(2.35, 3.4, 2.0), M.blackAnodized),
-    M.bevelEdgeLine
+  const gradMap = createControllerToonGradient();
+  const toon = (hex) => new THREE.MeshToonMaterial({ color: hex, gradientMap: gradMap });
+
+  // Industrial Aerotech Automation1 XC6e Color Palette (MeshToonMaterial + #1e293b Manga Outlines)
+  const matFrontWhite = toon(0xedf2f7);      // Clean matte off-white / ultra-light cool grey front
+  const matChassisSilver = toon(0xcbd5e1);   // Matte light silver-grey chassis, top & mounting ears
+  const matLeftGrey = toon(0xb0bec5);        // Medium cool-grey left vertical accent strip
+  const matElectricBlue = toon(0x0077cc);    // Bright electric blue XC6e model badge
+  const matConnBlack = toon(0x111827);       // Deep charcoal-black terminal blocks & optical port
+  const matVentDark = toon(0x1e293b);        // Dark slate ventilation cutouts & screw recesses
+  const matSilverMetal = toon(0x94a3b8);     // Brushed silver D-sub connector shells
+  const matLedGreen = new THREE.MeshBasicMaterial({ color: 0x22c55e });
+  const matLedCyan = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+  const matOutline = new THREE.MeshBasicMaterial({ color: 0x1e293b, side: THREE.BackSide });
+
+  const addToonOutline = (mesh, scale = 1.028) => {
+    const hull = new THREE.Mesh(mesh.geometry, matOutline);
+    hull.scale.setScalar(scale);
+    hull.userData.skipGhost = true;
+    mesh.add(hull);
+    return mesh;
+  };
+
+  // 1) Main Silver-Grey Industrial Chassis (#cbd5e1) + Rear Heatsink Fins + Top/Bottom Mounting Ears
+  const chassis = addToonOutline(
+    new THREE.Mesh(new THREE.BoxGeometry(2.26, 3.30, 1.84), matChassisSilver),
+    1.024
   );
-  chassis.position.y = 1.85;
+  chassis.position.set(0, 1.80, -0.04);
   group.add(chassis);
 
-  const baseFoot = new THREE.Mesh(new THREE.BoxGeometry(2.48, 0.18, 2.12), M.silverAnodized);
-  baseFoot.position.y = 0.09;
-  group.add(baseFoot);
+  // Rear mounting backplate with top & bottom protruding mounting ears (背掛耳)
+  const mountPlate = addToonOutline(
+    new THREE.Mesh(new THREE.BoxGeometry(2.14, 3.66, 0.10), matChassisSilver),
+    1.025
+  );
+  mountPlate.position.set(0, 1.83, -0.99);
+  group.add(mountPlate);
 
-  // Classic Aerotech Blue front bezel frame
-  const bezel = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.22, 0.08), M.accentBlue);
-  bezel.position.set(0, 3.35, 1.02);
-  group.add(bezel);
+  // Mounting screw slot details on top & bottom ears
+  for (const my of [3.55, 0.11]) {
+    for (const mx of [-0.68, 0.68]) {
+      const slot = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.13, 10), matVentDark);
+      slot.rotation.x = Math.PI / 2;
+      slot.position.set(mx, my, -0.99);
+      group.add(slot);
+    }
+  }
 
-  // Live servo oscilloscope screen
-  const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 0.92), M.screenGlow);
-  screen.position.set(0, 2.6, 1.02);
-  group.add(screen);
+  // Rear extruded aluminum cooling fins
+  for (let i = -4; i <= 4; i++) {
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.08, 3.12, 0.22), matSilverMetal);
+    fin.position.set(i * 0.22, 1.80, -1.10);
+    group.add(fin);
+  }
 
-  // 4 Axis servo amplifier rack blades with LED indicators
-  for (let i = 0; i < 4; i++) {
-    const y = 0.72 + i * 0.34;
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(1.98, 0.24, 0.08), M.titaniumGrey);
-    blade.position.set(0, y, 1.02);
-    const led = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), M.ledGreen);
-    led.position.set(-0.78, y, 1.08);
-    const port = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.12, 0.1), M.silverAnodized);
-    port.position.set(0.62, y, 1.06);
-    group.add(blade, led, port);
+  // Top Ventilation Slots (散熱孔)
+  for (let i = 0; i < 6; i++) {
+    const vent = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.04, 0.12), matVentDark);
+    vent.position.set(0, 3.46, -0.64 + i * 0.24);
+    group.add(vent);
+  }
+
+  // Side vertical cooling slot accents on both silver-grey flanks
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 4; i++) {
+      const sVent = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.42, 0.12), matVentDark);
+      sVent.position.set(side * 1.14, 2.72, -0.45 + i * 0.26);
+      group.add(sVent);
+    }
+  }
+
+  // 2) Clean Matte Off-White Front Panel (#edf2f7) + High-Detail Silkscreen CanvasTexture
+  const frontPanel = addToonOutline(
+    new THREE.Mesh(new THREE.BoxGeometry(2.22, 3.24, 0.14), matFrontWhite),
+    1.022
+  );
+  frontPanel.position.set(0, 1.80, 0.94);
+  group.add(frontPanel);
+
+  const panelTex = createXC6eFrontPanelTexture();
+  const frontDecal = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.18, 3.18),
+    new THREE.MeshToonMaterial({ map: panelTex, gradientMap: gradMap })
+  );
+  frontDecal.position.set(0, 1.80, 1.016);
+  frontDecal.userData.skipGhost = true;
+  group.add(frontDecal);
+
+  // Subtle 3D raised left accent lip (#b0bec5) & electric-blue XC6e side wrap (#0077cc) for side-angle read!
+  const leftSideAccent = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.66, 0.16), matLeftGrey);
+  leftSideAccent.position.set(-1.12, 2.08, 0.94);
+  const blueCornerWrap = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.56, 0.18), matElectricBlue);
+  blueCornerWrap.position.set(-1.12, 0.47, 0.94);
+  group.add(leftSideAccent, blueCornerWrap);
+
+  // 3) Top Glowing Status LED Beads (PWR / EN green + BUS cyan)
+  for (const [lx, mat] of [[-0.24, matLedGreen], [0.06, matLedGreen], [0.36, matLedCyan]]) {
+    const led = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 8), mat);
+    led.position.set(lx, 3.19, 1.03);
+    led.userData.skipGhost = true;
+    group.add(led);
+  }
+
+  // 4) Center Column: 3 Vertically Stacked Black Square Terminal Blocks (Motor Supply / Bus Link / Motor Output)
+  for (const ty of [2.46, 1.66, 0.86]) {
+    const termGroup = new THREE.Group();
+    termGroup.position.set(0.02, ty, 1.08);
+
+    const block = addToonOutline(
+      new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.50, 0.22), matConnBlack),
+      1.045
+    );
+    termGroup.add(block);
+
+    // 4-pin recessed terminal clamp bays + metallic screw heads
+    for (let p = 0; p < 4; p++) {
+      const px = -0.225 + p * 0.15;
+      const screw = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.04, 8), matSilverMetal);
+      screw.rotation.x = Math.PI / 2;
+      screw.position.set(px, 0.10, 0.11);
+      const cavity = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.14, 0.05), matVentDark);
+      cavity.position.set(px, -0.10, 0.10);
+      termGroup.add(screw, cavity);
+    }
+    group.add(termGroup);
+  }
+
+  // 5) Right Column: 1 Slim Black Optical/Comm Port + 2 Silver-Framed Black-Core D-Sub Connectors
+  // Top: Slim vertical black optical / HyperWire comm port
+  const opticalPort = addToonOutline(
+    new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.66, 0.18), matConnBlack),
+    1.05
+  );
+  opticalPort.position.set(0.74, 2.48, 1.07);
+  const optSlot = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.44, 0.04), matVentDark);
+  optSlot.position.set(0.74, 2.48, 1.16);
+  const optLatch = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.06, 0.06), matElectricBlue);
+  optLatch.position.set(0.74, 2.19, 1.15);
+  group.add(opticalPort, optSlot, optLatch);
+
+  // Middle & Bottom: 2 Silver-Framed Black-Core D-Sub Connectors
+  for (const dy of [1.62, 0.84]) {
+    const dsub = new THREE.Group();
+    dsub.position.set(0.74, dy, 1.06);
+
+    // Silver outer D-sub metal flange plate
+    const flange = addToonOutline(
+      new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.56, 0.12), matSilverMetal),
+      1.045
+    );
+    // Deep black recessed pin core
+    const core = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.36, 0.15), matConnBlack);
+    core.position.z = 0.03;
+    // Top & bottom silver hex thumbscrew standoffs
+    for (const sy of [-0.22, 0.22]) {
+      const hex = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.10, 6), matChassisSilver);
+      hex.rotation.x = Math.PI / 2;
+      hex.position.set(0, sy, 0.07);
+      dsub.add(hex);
+    }
+    dsub.add(flange, core);
+    group.add(dsub);
   }
 
   enableShadows(group);
@@ -1020,9 +1424,11 @@ export function createModuleShowcase(moduleId) {
       raw = buildPrecisionController(M);
       break;
     case 'gantry': {
-      raw = new THREE.Group();
-      raw.add(buildGantryBridgeAndXCarriage(M), buildXAxisCarriage(M));
-      break;
+      // Async real CAD GLB showcase — already scaled & centered inside bridgeGroup!
+      const wrapper = new THREE.Group();
+      const { bridgeGroup } = buildAGS15000GantrySystem(M, { mode: 'showcase' });
+      wrapper.add(bridgeGroup);
+      return wrapper;
     }
     case 'galvo':
       raw = buildZAxisAndGalvoHead(M);
@@ -1148,15 +1554,45 @@ export class MachineAssembly {
     this.xCarriageNode.name = '04_X_Axis_Optical_Carriage';
     this.gantryNode.add(this.xCarriageNode);
 
-    // Gantry & X Carriage are collected together (Gear Cabin Village)
-    const gantrySolid = buildGantryBridgeAndXCarriage(this.M);
-    const xCarriageSolid = buildXAxisCarriage(this.M);
-    // Group gantry + xCarriage ghosts together while preserving strict parent-child for solids
+    // Gantry & X Carriage are collected together (Gear Cabin Village) via shared real AGS15000 GLB factory!
+    const {
+      staticGroup: gantryStaticSolid,
+      bridgeGroup: gantrySolid,
+      carriageGroup: xCarriageSolid,
+    } = buildAGS15000GantrySystem(this.M, {
+      mode: 'workshop',
+      onPopulated: () => {
+        // Refresh cyan Ghost Blueprint once real CAD GLB geometry finishes loading (~40ms)
+        const mod = this.modules.get('gantry');
+        if (!mod) return;
+        const wasAssembled = mod.assembled;
+
+        this.gantryNode.remove(mod.ghost);
+        this.xCarriageNode.remove(mod.extraGhost);
+        if (mod.staticGhost) this.root.remove(mod.staticGhost);
+
+        mod.ghost = buildGhostFromSolid(mod.solid);
+        mod.extraGhost = buildGhostFromSolid(mod.extraSolid);
+        mod.staticGhost = buildGhostFromSolid(mod.staticSolid);
+
+        mod.ghost.visible = !wasAssembled;
+        mod.extraGhost.visible = !wasAssembled;
+        mod.staticGhost.visible = !wasAssembled;
+
+        this.gantryNode.add(mod.ghost);
+        this.xCarriageNode.add(mod.extraGhost);
+        this.root.add(mod.staticGhost);
+      },
+    });
+
     const gantryGhost = buildGhostFromSolid(gantrySolid);
     const xCarriageGhost = buildGhostFromSolid(xCarriageSolid);
+    const gantryStaticGhost = buildGhostFromSolid(gantryStaticSolid);
 
+    this.root.add(gantryStaticGhost, gantryStaticSolid);
     this.gantryNode.add(gantryGhost, gantrySolid);
     this.xCarriageNode.add(xCarriageGhost, xCarriageSolid);
+    gantryStaticSolid.visible = false;
     gantrySolid.visible = false;
     xCarriageSolid.visible = false;
 
@@ -1165,8 +1601,10 @@ export class MachineAssembly {
       parent: this.gantryNode,
       solid: gantrySolid,
       extraSolid: xCarriageSolid,
+      staticSolid: gantryStaticSolid,
       ghost: gantryGhost,
       extraGhost: xCarriageGhost,
+      staticGhost: gantryStaticGhost,
       snapOffset: new THREE.Vector3(0, 5.5, 0),
       collected: false,
       assembled: false,
@@ -1246,6 +1684,11 @@ export class MachineAssembly {
       m.extraSolid.visible = true;
       m.extraGhost.visible = false;
       m.extraSolid.position.copy(m.snapOffset);
+    }
+    if (m.staticSolid) {
+      m.staticSolid.visible = true;
+      if (m.staticGhost) m.staticGhost.visible = false;
+      m.staticSolid.position.copy(m.snapOffset);
     }
 
     return true;
@@ -1329,6 +1772,11 @@ export class MachineAssembly {
         m.extraSolid.position.set(0, 0, 0);
         m.extraGhost.visible = true;
       }
+      if (m.staticSolid) {
+        m.staticSolid.visible = false;
+        m.staticSolid.position.set(0, 0, 0);
+        if (m.staticGhost) m.staticGhost.visible = true;
+      }
     }
   }
 
@@ -1346,6 +1794,10 @@ export class MachineAssembly {
           m.extraGhost.userData.ghostMat.opacity = targetOpacity;
           m.extraGhost.userData.wireMat.opacity = wireOpacity;
         }
+        if (m.staticGhost) {
+          m.staticGhost.userData.ghostMat.opacity = targetOpacity;
+          m.staticGhost.userData.wireMat.opacity = wireOpacity;
+        }
       } else if (m.snapProgress < 1) {
         m.snapProgress = Math.min(1, m.snapProgress + dt * 2.5);
         // Smooth cubic ease-out snap
@@ -1354,6 +1806,9 @@ export class MachineAssembly {
         m.solid.position.copy(m.snapOffset).multiplyScalar(ease);
         if (m.extraSolid) {
           m.extraSolid.position.copy(m.snapOffset).multiplyScalar(ease);
+        }
+        if (m.staticSolid) {
+          m.staticSolid.position.copy(m.snapOffset).multiplyScalar(ease);
         }
       }
     }
