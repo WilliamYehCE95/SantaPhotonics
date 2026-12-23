@@ -18,6 +18,8 @@ record_tutorial.py
 # Unused high-res design reference / duplicate source images & raw CAD STEP files
 assets/textures/santa_ref.png.png
 assets/textures/title_bg.jpg.jpeg
+assets/images/speed_lines.png
+assets/images/speed_lines.png.png
 *.STEP
 *.step
 *.stp

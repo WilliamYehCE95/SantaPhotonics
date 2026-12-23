@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { SantaController } from './santa.js?v=20';
-import { MachineAssembly, MODULE_DEFS, onAGS15000StageLoaded } from './machine.js?v=20';
-import { SnowWorld } from './world.js?v=20';
-import { EngravingSystem } from './engrave.js?v=20';
-import { t, getLang, toggleLang, onLangChange, getModuleText, getModuleInfo } from './i18n.js?v=20';
+import { SantaController } from './santa.js?v=22';
+import { MachineAssembly, MODULE_DEFS, onAGS15000StageLoaded } from './machine.js?v=22';
+import { SnowWorld } from './world.js?v=22';
+import { EngravingSystem } from './engrave.js?v=22';
+import { t, getLang, toggleLang, onLangChange, getModuleText, getModuleInfo } from './i18n.js?v=22';
+import { AmbientSoundscape } from './ambient.js?v=22';
 
 const SAVE_KEY = 'santa_photonic_save_v1';
 const RECORDS_KEY = 'santa_photonic_records_v1';
@@ -13,11 +14,17 @@ const RECORDS_KEY = 'santa_photonic_records_v1';
  * Lightweight Procedural Web Audio Sound Effects (zero external assets required)
  */
 class SoundFX {
-  constructor() {
+  constructor(ambient) {
+    this.ambient = ambient;
     this.ctx = null;
   }
 
   _ensure() {
+    if (this.ambient && this.ambient.isMuted()) return null;
+    if (this.ambient) {
+      this.ctx = this.ambient.unlock();
+      return this.ctx;
+    }
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (AudioCtx) this.ctx = new AudioCtx();
@@ -28,9 +35,14 @@ class SoundFX {
     return this.ctx;
   }
 
+  _out() {
+    return (this.ambient && this.ambient.getSfxOutput()) || (this.ctx ? this.ctx.destination : null);
+  }
+
   playTone(freq, dur = 0.12, type = 'sine', gainVal = 0.08, slideTo = null) {
     const ctx = this._ensure();
-    if (!ctx) return;
+    const out = this._out();
+    if (!ctx || !out) return;
     const now = ctx.currentTime;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
@@ -40,7 +52,7 @@ class SoundFX {
     gain.gain.setValueAtTime(gainVal, now);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(out);
     osc.start(now);
     osc.stop(now + dur);
   }
@@ -133,7 +145,7 @@ class SoundFX {
 
     noise.connect(filter);
     filter.connect(nGain);
-    nGain.connect(ctx.destination);
+    nGain.connect(this._out() || ctx.destination);
     noise.start(now);
 
     // 2) Punchy low-mid wooden crate crunch thump ("砰喀!")
@@ -149,7 +161,17 @@ class SoundFX {
  */
 class SantaPhotonicsGame {
   constructor() {
-    this.sfx = new SoundFX();
+    this.ambient = new AmbientSoundscape();
+    this.sfx = new SoundFX(this.ambient);
+
+    // Browser autoplay policy unlock: smoothly fade in AudioContext on first user click or keydown
+    const unlockOnce = () => {
+      this.ambient.unlock();
+      window.removeEventListener('pointerdown', unlockOnce);
+      window.removeEventListener('keydown', unlockOnce);
+    };
+    window.addEventListener('pointerdown', unlockOnce, { passive: true });
+    window.addEventListener('keydown', unlockOnce, { passive: true });
 
     // Top-level Game State: ALWAYS starts in 'MENU' (Frank Miller 2D Animated Comic Title Screen)
     this.gameState = 'MENU'; // 'MENU' | 'WORKSHOP_TOUR' | 'BRIEFING' | 'PLAYING'
@@ -442,6 +464,7 @@ class SantaPhotonicsGame {
       speedVal: document.getElementById('speed-val'),
       speedBarFill: document.getElementById('speed-bar-fill'),
       speedModeTag: document.getElementById('speed-mode-tag'),
+      speedLines: document.getElementById('sprint-speed-lines'),
       crushCombo: document.getElementById('crush-combo'),
       toast: document.getElementById('toast'),
       breakerModal: document.getElementById('breaker-modal'),
@@ -586,6 +609,18 @@ class SantaPhotonicsGame {
       });
     });
     onLangChange(() => this._applyLanguage());
+
+    // Synchronized 1-Click Master Mute Toggle buttons (🔊 / 🔇, persisted in localStorage)
+    document.querySelectorAll('.mute-toggle-btn').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.ambient.unlock();
+        const nowMuted = this.ambient.toggleMute();
+        this._syncMuteUI();
+        if (!nowMuted) this.sfx.uiClick();
+      });
+    });
+    this._syncMuteUI();
 
     // Subtle comic hover tick SFX on all 4 main menu buttons
     document.querySelectorAll('.comic-btn').forEach((btn) => {
@@ -793,6 +828,7 @@ class SantaPhotonicsGame {
     setText('btn-records-copy', t('recordsCopyBtn'));
     setText('btn-records-reset', t('recordsResetBtn'));
     if (this.recordsModalOpen) this._renderRecordsModal();
+    this._syncMuteUI();
     if (this.gameState === 'BRIEFING') {
       const wasDone = this.briefingTypingDone;
       this._prepareBriefingTokens(t('briefingBodyHtml'));
@@ -823,6 +859,17 @@ class SantaPhotonicsGame {
 
     // 7) Live-redraw all 8 floating 3D CanvasTexture signboards in the scene!
     this.world.refreshLabels(getModuleText, t('workshopSignTitle'), t('workshopSignSub'));
+  }
+
+  _syncMuteUI() {
+    const muted = this.ambient.isMuted();
+    document.body.classList.toggle('audio-muted', muted);
+    const tip = muted ? t('muteTipOff') : t('muteTipOn');
+    document.querySelectorAll('.mute-toggle-btn').forEach((btn) => {
+      btn.textContent = muted ? '🔇' : '🔊';
+      btn.title = tip;
+      btn.setAttribute('aria-pressed', String(muted));
+    });
   }
 
   _toggleChecklist(forceState = null) {
@@ -2588,6 +2635,24 @@ class SantaPhotonicsGame {
     requestAnimationFrame(() => this._animate());
     const dt = Math.min(this.clock.getDelta(), 0.05);
     this.elapsed += dt;
+
+    // Update procedural Web Audio ambient soundscape (Menu pad, Workshop hum/crackles, Arctic sprint wind)
+    this.ambient.update(dt, {
+      gameState: this.gameState,
+      isInsideWorkshop: this.world.isInsideWorkshop(this.santa.position),
+      speedRatio: Math.min(1, this.santa.currentSpeed / Math.max(1, this.santa.sprintSpeed)),
+      isSprinting: this.santa.isSprinting,
+      engravingActive: this.engrave.engravingActive,
+    });
+
+    // Manga radial speed lines overlay: active ONLY while Shift-sprinting in PLAYING mode
+    const showSpeedLines =
+      this.gameState === 'PLAYING' &&
+      this.cameraMode === 'follow' &&
+      this.santa.isSprinting;
+    if (this.ui.speedLines) {
+      this.ui.speedLines.classList.toggle('active', showSpeedLines);
+    }
 
     // In 2D Comic MENU mode: run lightweight parallax + Canvas 2D snow-dust/sparks (saves GPU!)
     if (this.gameState === 'MENU') {

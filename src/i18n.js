@@ -262,6 +262,8 @@ const DICT = {
     recordsResetConfirm: '確認清除',
     recordsResetCancel: '取消',
     recordsShareText: '🎅《聖誕光電：300萬微米的奇蹟》🏆 個人最佳：{time}｜💥 粉碎木箱：{crates} 個｜一起來挑戰 300 萬微米！',
+    muteTipOn: '靜音所有音效與環境音',
+    muteTipOff: '開啟音效與環境音',
     // Toasts
     toastWelcome: '按住 Shift 爆氣衝刺、Space 二段跳！一路撞破木箱探索 7 座雪原光電神殿！',
     toastContinue: '📂 已載入上次存檔進度，歡迎回到北極光電工作室！',
@@ -420,6 +422,8 @@ const DICT = {
     recordsResetConfirm: 'Confirm Reset',
     recordsResetCancel: 'Cancel',
     recordsShareText: "🎅 Santa's Photonic Precision 🏆 Best Time: {time} | 💥 Crates Smashed: {crates} | Try to beat my PB!",
+    muteTipOn: 'Mute all audio & ambience',
+    muteTipOff: 'Unmute audio & ambience',
     // Toasts
     toastWelcome: 'Hold Shift to Sprint, Space ×2 to Double Jump! Smash crates & explore all 7 Shrines!',
     toastContinue: '📂 Save data loaded — welcome back to Santa\'s Photonics Lab!',

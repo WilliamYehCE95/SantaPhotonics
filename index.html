@@ -40,6 +40,78 @@
       inset: 0;
       width: 100%;
       height: 100%;
+      z-index: 0;
+    }
+
+    /* Ultra-Light Photonic Cyan/White Edge Speed Lines (Pure CSS, Zero External Image) */
+    #sprint-speed-lines {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 12;
+      pointer-events: none;
+      overflow: hidden;
+      opacity: 0;
+      mix-blend-mode: screen;
+      transition: opacity 0.15s ease;
+      -webkit-mask-image: radial-gradient(ellipse 68% 66% at 50% 50%, transparent 0%, transparent 66%, rgba(0, 0, 0, 0.45) 82%, #000 100%);
+      mask-image: radial-gradient(ellipse 68% 66% at 50% 50%, transparent 0%, transparent 66%, rgba(0, 0, 0, 0.45) 82%, #000 100%);
+    }
+
+    #sprint-speed-lines.active {
+      opacity: 0.36;
+    }
+
+    #sprint-speed-lines::before,
+    #sprint-speed-lines::after {
+      content: '';
+      position: absolute;
+      inset: -18%;
+      pointer-events: none;
+      will-change: transform, opacity;
+    }
+
+    #sprint-speed-lines::before {
+      background: repeating-conic-gradient(
+        from 0deg at 50% 50%,
+        transparent 0deg 4.6deg,
+        rgba(255, 255, 255, 0.35) 4.85deg 5.15deg,
+        transparent 5.4deg 11.2deg,
+        rgba(255, 255, 255, 0.24) 11.4deg 11.75deg,
+        transparent 12deg 17deg
+      );
+    }
+
+    #sprint-speed-lines::after {
+      background: repeating-conic-gradient(
+        from 3deg at 50% 50%,
+        transparent 0deg 6.8deg,
+        rgba(56, 189, 248, 0.25) 7.1deg 7.65deg,
+        transparent 8deg 14.2deg,
+        rgba(56, 189, 248, 0.20) 14.5deg 15deg,
+        transparent 15.3deg 21deg
+      );
+    }
+
+    #sprint-speed-lines.active::before {
+      animation: photonicSpeedFlowA 0.34s linear infinite;
+    }
+
+    #sprint-speed-lines.active::after {
+      animation: photonicSpeedFlowB 0.48s linear infinite;
+    }
+
+    @keyframes photonicSpeedFlowA {
+      0%   { transform: scale(1.0) rotate(0deg); opacity: 0.78; }
+      50%  { transform: scale(1.12) rotate(1.1deg); opacity: 1.0; }
+      100% { transform: scale(1.24) rotate(2.2deg); opacity: 0.72; }
+    }
+
+    @keyframes photonicSpeedFlowB {
+      0%   { transform: scale(1.18) rotate(-0.8deg); opacity: 0.95; }
+      50%  { transform: scale(1.04) rotate(0.6deg); opacity: 0.7; }
+      100% { transform: scale(1.18) rotate(-0.8deg); opacity: 0.95; }
     }
 
     canvas { display: block; }
@@ -239,6 +311,65 @@
       background: rgba(15, 23, 42, 0.96);
       color: #ffffff;
       box-shadow: 5px 5px 0 #000000, 0 0 18px rgba(251, 191, 36, 0.45);
+    }
+
+    /* High-Contrast Comic Audio Mute Button (🔊 / 🔇) */
+    .mute-toggle-btn {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 38px;
+      height: 36px;
+      padding: 0 10px;
+      border-radius: 999px;
+      background: rgba(10, 16, 28, 0.86);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1.5px solid rgba(56, 189, 248, 0.62);
+      color: #f8fafc;
+      font-size: 15px;
+      line-height: 1;
+      cursor: pointer;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+      transition: transform 0.14s ease, border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+    }
+
+    .mute-toggle-btn:hover {
+      transform: translateY(-1px);
+      border-color: #22d3ee;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45), 0 0 14px rgba(34, 211, 238, 0.35);
+    }
+
+    .mute-toggle-btn.comic-style {
+      height: 39px;
+      min-width: 42px;
+      border-radius: 4px;
+      background: rgba(5, 8, 14, 0.92);
+      border: 2px solid #f8fafc;
+      box-shadow: 4px 4px 0 #000000;
+    }
+
+    .mute-toggle-btn.comic-style:hover {
+      border-color: var(--cyan);
+      box-shadow: 4px 4px 0 #000000, 0 0 16px rgba(34, 211, 238, 0.35);
+    }
+
+    body.audio-muted .mute-toggle-btn {
+      border-color: rgba(248, 113, 113, 0.8);
+      background: rgba(69, 10, 10, 0.78);
+      color: #fecaca;
+    }
+
+    .briefing-top-right {
+      position: fixed;
+      top: 18px;
+      right: 22px;
+      z-index: 50;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      pointer-events: none;
     }
 
     #checklist-toggle {
@@ -1614,13 +1745,6 @@
       display: block;
     }
 
-    #btn-lang-briefing {
-      position: fixed;
-      top: 18px;
-      right: 22px;
-      z-index: 50;
-    }
-
     #briefing-dialog {
       position: fixed;
       left: 50%;
@@ -2726,6 +2850,9 @@
 <body class="state-menu lang-zh">
   <div id="canvas-container"></div>
 
+  <!-- Ultra-Light Photonic Cyan/White Edge Speed Lines (Pure CSS, Shift Sprint only) -->
+  <div id="sprint-speed-lines" aria-hidden="true"></div>
+
   <!-- Frank Miller Comic-Noir 2D Animated Title Screen -->
   <div id="comic-title-screen">
     <!-- Parallax & Ken Burns Breathing Background Stage -->
@@ -2745,7 +2872,7 @@
     <!-- Canvas 2D Floating Snow-Dust Motes & Subtle Photonic Arc Sparks -->
     <canvas id="menu-fx-canvas"></canvas>
 
-    <!-- Top-Right Utility Row: Scores Button + Live Language Toggle (繁中 | EN) -->
+    <!-- Top-Right Utility Row: Scores Button + Live Language Toggle + Mute Toggle -->
     <div class="menu-top-right">
       <button id="btn-menu-scores" type="button" title="查看戰績 / View Scores">
         <span>🏆</span><span id="btn-menu-scores-label">查看戰績</span>
@@ -2755,6 +2882,7 @@
         <span class="lang-sep">|</span>
         <span class="lang-opt" data-lang="en">EN</span>
       </button>
+      <button class="mute-toggle-btn comic-style" id="btn-mute-menu" type="button" aria-label="Toggle Mute" title="靜音所有音效與環境音">🔊</button>
     </div>
 
     <!-- Dynamic Comic Logo & 4 Interactive Skewed Noir Buttons -->
@@ -2808,6 +2936,7 @@
       <button class="tour-btn secondary" id="btn-tour-reset">🎥 重置視角</button>
     </div>
     <div class="tour-top-right">
+      <button class="mute-toggle-btn" id="btn-mute-tour" type="button" aria-label="Toggle Mute" title="靜音所有音效與環境音">🔊</button>
       <button class="lang-toggle-btn" id="btn-lang-tour" type="button" title="切換語言 / Switch Language">
         <span class="lang-opt" data-lang="zh">繁中</span>
         <span class="lang-sep">|</span>
@@ -2896,11 +3025,14 @@
 
   <!-- Frank Miller Comic Mission Briefing Dialog (BRIEFING State) -->
   <div id="briefing-overlay" role="dialog" aria-modal="true" aria-labelledby="briefing-title">
-    <button class="lang-toggle-btn" id="btn-lang-briefing" type="button" title="切換語言 / Switch Language">
-      <span class="lang-opt" data-lang="zh">繁中</span>
-      <span class="lang-sep">|</span>
-      <span class="lang-opt" data-lang="en">EN</span>
-    </button>
+    <div class="briefing-top-right">
+      <button class="mute-toggle-btn" id="btn-mute-briefing" type="button" aria-label="Toggle Mute" title="靜音所有音效與環境音">🔊</button>
+      <button class="lang-toggle-btn" id="btn-lang-briefing" type="button" title="切換語言 / Switch Language">
+        <span class="lang-opt" data-lang="zh">繁中</span>
+        <span class="lang-sep">|</span>
+        <span class="lang-opt" data-lang="en">EN</span>
+      </button>
+    </div>
 
     <div id="briefing-dialog">
       <div class="briefing-frame">
@@ -2971,6 +3103,7 @@
   <!-- Top-right Live Language Toggle + Collapsible Checklist (Collapsed by default) -->
   <div id="checklist-container" class="in-game-hud">
     <div class="top-right-pills">
+      <button class="mute-toggle-btn" id="btn-mute-hud" type="button" aria-label="Toggle Mute" title="靜音所有音效與環境音">🔊</button>
       <button class="lang-toggle-btn" id="btn-lang-hud" type="button" title="切換語言 / Switch Language">
         <span class="lang-opt" data-lang="zh">繁中</span>
         <span class="lang-sep">|</span>
@@ -3176,6 +3309,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/main.js?v=20"></script>
+  <script type="module" src="./src/main.js?v=22"></script>
 </body>
 </html>
