@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { MODULE_DEFS, createModuleShowcase } from './machine.js?v=22';
+import { MODULE_DEFS, createModuleShowcase } from './machine.js?v=24';
 
 /**
  * Shared 4-Step Cel-Shading Gradient Map (BotW stylized crisp toon shading)
@@ -497,6 +497,7 @@ export class SnowWorld {
     this._buildInstancedPineForest();
     this._buildMidgroundRocksAndFences();
     this._buildBreakableCrates();
+    this._buildPhotonicStar();
     this._buildSnowfall();
   }
 
@@ -2619,6 +2620,102 @@ export class SnowWorld {
     return { brokenCount, heavyCount };
   }
 
+  /**
+   * Secret High-Peak Easter Egg: 3D Stellated Octahedron Photonic Invincibility Star
+   * Perched atop the highest reachable NW mountain summit (-166, -302, y ≈ 45.7 + 2.5)!
+   */
+  _buildPhotonicStar() {
+    const sx = -166;
+    const sz = -302;
+    const sy = this.getTerrainHeight(sx, sz) + 2.5;
+
+    const root = new THREE.Group();
+    root.name = 'Secret_Photonic_Star';
+    root.position.set(sx, sy, sz);
+
+    const starMatA = new THREE.MeshToonMaterial({
+      color: 0x38bdf8,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 0.45,
+      gradientMap: this.gradientMap,
+    });
+    const starMatB = new THREE.MeshToonMaterial({
+      color: 0xfacc15,
+      emissive: 0xfacc15,
+      emissiveIntensity: 0.45,
+      gradientMap: this.gradientMap,
+    });
+
+    // Interlocking dual octahedra -> crisp 8-pointed 3D crystalline star!
+    const octGeo = new THREE.OctahedronGeometry(1.42, 0);
+    const crystalA = new THREE.Mesh(octGeo, starMatA);
+    const crystalB = new THREE.Mesh(octGeo, starMatB);
+    crystalB.rotation.set(Math.PI / 4, Math.PI / 4, 0);
+
+    // Subtle crisp #1e293b manga outlines
+    for (const m of [crystalA, crystalB]) {
+      const hull = new THREE.Mesh(octGeo, this.outlineMat);
+      hull.scale.setScalar(1.05);
+      hull.userData.skipOutline = true;
+      m.add(hull);
+    }
+
+    // Tilted photonic orbit ring + subtle distant glint halo
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.78,
+    });
+    const orbitRing = new THREE.Mesh(new THREE.TorusGeometry(2.15, 0.08, 8, 28), ringMat);
+    orbitRing.rotation.x = Math.PI * 0.35;
+
+    const glintMat = new THREE.SpriteMaterial({
+      map: this.haloTex,
+      color: 0x7dd3fc,
+      transparent: true,
+      opacity: 0.75,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const glint = new THREE.Sprite(glintMat);
+    glint.scale.set(6.8, 6.8, 1);
+
+    root.add(crystalA, crystalB, orbitRing, glint);
+    this.workshopOuterGroup.add(root);
+
+    this.photonicStar = {
+      root,
+      baseY: sy,
+      pos: new THREE.Vector3(sx, sy, sz),
+      crystalA,
+      crystalB,
+      orbitRing,
+      starMatA,
+      starMatB,
+      ringMat,
+      glintMat,
+      colorCyan: new THREE.Color(0x38bdf8),
+      colorGold: new THREE.Color(0xfacc15),
+      active: true,
+      respawnTimer: 0,
+    };
+  }
+
+  checkPhotonicStarPickup(playerPos) {
+    const st = this.photonicStar;
+    if (!st || !st.active) return false;
+    const dx = playerPos.x - st.pos.x;
+    const dy = (playerPos.y + 2.2) - st.pos.y;
+    const dz = playerPos.z - st.pos.z;
+    if (dx * dx + dy * dy + dz * dz < 4.8 * 4.8) {
+      st.active = false;
+      st.respawnTimer = 18.0;
+      st.root.visible = false;
+      return true;
+    }
+    return false;
+  }
+
   _buildSnowfall() {
     const count = 1400;
     const positions = new Float32Array(count * 3);
@@ -2688,6 +2785,12 @@ export class SnowWorld {
       this.crateImpactPool[i].age = 10;
       this.crateImpactPool[i].star.visible = false;
       this.crateImpactPool[i].puff.visible = false;
+    }
+
+    if (this.photonicStar) {
+      this.photonicStar.active = true;
+      this.photonicStar.respawnTimer = 0;
+      this.photonicStar.root.visible = true;
     }
   }
 
@@ -2902,6 +3005,33 @@ export class SnowWorld {
       fx.puff.material.opacity = (1 - t) * 0.82;
       if (t >= 1) {
         fx.puff.visible = false;
+      }
+    }
+
+    // Animate secret mountain-peak Photonic Star (alternating #38bdf8 cyan <-> #facc15 warm gold)
+    if (this.photonicStar) {
+      const st = this.photonicStar;
+      if (!st.active) {
+        st.respawnTimer -= dt;
+        if (st.respawnTimer <= 0) {
+          st.active = true;
+          st.root.visible = true;
+        }
+      } else {
+        st.root.position.y = st.baseY + Math.sin(elapsed * 2.4) * 0.55;
+        st.crystalA.rotation.y = elapsed * 1.45;
+        st.crystalA.rotation.x = elapsed * 0.6;
+        st.crystalB.rotation.y = -elapsed * 1.25;
+        st.crystalB.rotation.z = elapsed * 0.85;
+        st.orbitRing.rotation.z = elapsed * 1.8;
+
+        const mix = 0.5 + 0.5 * Math.sin(elapsed * 3.0);
+        st.starMatA.color.lerpColors(st.colorCyan, st.colorGold, mix);
+        st.starMatA.emissive.copy(st.starMatA.color);
+        st.starMatB.color.lerpColors(st.colorGold, st.colorCyan, mix);
+        st.starMatB.emissive.copy(st.starMatB.color);
+        st.ringMat.color.lerpColors(st.colorCyan, st.colorGold, 1 - mix);
+        st.glintMat.color.lerpColors(st.colorCyan, st.colorGold, mix);
       }
     }
 

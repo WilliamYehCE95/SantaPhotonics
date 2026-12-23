@@ -14,6 +14,7 @@ recordings_tmp/
 *.mkv
 record_tutorial.mjs
 record_tutorial.py
+record_hero_play.py
 
 # Unused high-res design reference / duplicate source images & raw CAD STEP files
 assets/textures/santa_ref.png.png

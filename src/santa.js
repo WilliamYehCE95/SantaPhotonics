@@ -153,6 +153,7 @@ export class SantaController {
     this.parts = {};
     this._buildMesh();
     this._buildSpeedFX();
+    this._buildStarFlightFX();
     this.scene.add(this.group);
 
     // Physics & Musou High-Speed Movement state
@@ -178,6 +179,11 @@ export class SantaController {
     this.isSprinting = false;
     this.snowEmitTimer = 0;
 
+    // Isolated Secret Photonic Star Flight State (0 = 100% standard gameplay!)
+    this.starFlightTimer = 0;
+    this.starSoftLanding = false;
+    this.starEmitTimer = 0;
+
     // Keyboard state
     this.keys = {
       forward: false,
@@ -185,6 +191,7 @@ export class SantaController {
       left: false,
       right: false,
       sprint: false,
+      jump: false,
     };
 
     this._bindEvents();
@@ -1385,6 +1392,121 @@ export class SantaController {
     }
   }
 
+  _buildStarFlightFX() {
+    // 1) Cyan (#38bdf8) + Warm Gold (#facc15) additive stardust trail (1 draw call, zero GC)
+    const count = 72;
+    const positions = new Float32Array(count * 3);
+    const colors = new Float32Array(count * 3);
+    const cCyan = new THREE.Color(0x38bdf8);
+    const cGold = new THREE.Color(0xfacc15);
+    this.starParticles = [];
+
+    for (let i = 0; i < count; i++) {
+      positions[i * 3] = 0;
+      positions[i * 3 + 1] = -999;
+      positions[i * 3 + 2] = 0;
+      const col = i % 2 === 0 ? cCyan : cGold;
+      colors[i * 3] = col.r;
+      colors[i * 3 + 1] = col.g;
+      colors[i * 3 + 2] = col.b;
+      this.starParticles.push({ age: 10, maxAge: 0.75, vx: 0, vy: 0, vz: 0 });
+    }
+    // Procedural 4-pointed crisp twinkling star sprite texture (zero external image!)
+    const sc = document.createElement('canvas');
+    sc.width = 64;
+    sc.height = 64;
+    const sctx = sc.getContext('2d');
+    const rg = sctx.createRadialGradient(32, 32, 2, 32, 32, 28);
+    rg.addColorStop(0, 'rgba(255,255,255,1)');
+    rg.addColorStop(0.35, 'rgba(255,255,255,0.65)');
+    rg.addColorStop(1, 'rgba(255,255,255,0)');
+    sctx.fillStyle = rg;
+    sctx.fillRect(0, 0, 64, 64);
+    sctx.fillStyle = '#ffffff';
+    sctx.beginPath();
+    sctx.moveTo(32, 2); sctx.lineTo(37, 27); sctx.lineTo(62, 32);
+    sctx.lineTo(37, 37); sctx.lineTo(32, 62); sctx.lineTo(27, 37);
+    sctx.lineTo(2, 32); sctx.lineTo(27, 27); sctx.closePath();
+    sctx.fill();
+    const starTex = new THREE.CanvasTexture(sc);
+    starTex.colorSpace = THREE.SRGBColorSpace;
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    const mat = new THREE.PointsMaterial({
+      size: 1.45,
+      map: starTex,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.96,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.starTrailPoints = new THREE.Points(geo, mat);
+    this.starTrailPoints.frustumCulled = false;
+    this.scene.add(this.starTrailPoints);
+    this.starParticleCursor = 0;
+
+    // 2) Subtle glowing photonic flight ring beneath Santa's boots (hidden when starFlightTimer === 0)
+    const auraMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.65,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.starAuraMat = auraMat;
+    this.starAuraRing = new THREE.Mesh(new THREE.RingGeometry(1.15, 1.75, 24), auraMat);
+    this.starAuraRing.rotation.x = -Math.PI / 2;
+    this.starAuraRing.position.y = 0.22;
+    this.starAuraRing.visible = false;
+    this.group.add(this.starAuraRing);
+  }
+
+  _emitStarParticle(x, y, z, vx, vy, vz, maxAge = 0.72) {
+    const idx = this.starParticleCursor;
+    this.starParticleCursor = (this.starParticleCursor + 1) % this.starParticles.length;
+    const p = this.starParticles[idx];
+    p.age = 0;
+    p.maxAge = maxAge;
+    p.vx = vx;
+    p.vy = vy;
+    p.vz = vz;
+    const attr = this.starTrailPoints.geometry.getAttribute('position');
+    attr.setXYZ(idx, x, y, z);
+    attr.needsUpdate = true;
+  }
+
+  activateStarFlight(duration = 12.0) {
+    this.starFlightTimer = duration;
+    this.starSoftLanding = false;
+    this.isGrounded = false;
+    this.jumpCount = 0;
+    this.velocity.y = Math.max(this.velocity.y, 16);
+    this._spawnShockRing(this.position.x, this.position.y + 0.5, this.position.z, 0xfacc15, 9.0, 0.52);
+    this._spawnShockRing(this.position.x, this.position.y + 1.0, this.position.z, 0x38bdf8, 7.2, 0.44);
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      this._emitStarParticle(
+        this.position.x + Math.cos(a) * 1.2,
+        this.position.y + 1.8 + Math.random() * 1.4,
+        this.position.z + Math.sin(a) * 1.2,
+        Math.cos(a) * (8 + Math.random() * 7),
+        3 + Math.random() * 7,
+        Math.sin(a) * (8 + Math.random() * 7),
+        0.75 + Math.random() * 0.3
+      );
+    }
+  }
+
+  clearStarFlight() {
+    this.starFlightTimer = 0;
+    this.starSoftLanding = false;
+    if (this.starAuraRing) this.starAuraRing.visible = false;
+  }
+
   _bindEvents() {
     const setKey = (code, down) => {
       if (code === 'KeyW' || code === 'ArrowUp') this.keys.forward = down;
@@ -1392,6 +1514,7 @@ export class SantaController {
       if (code === 'KeyA' || code === 'ArrowLeft') this.keys.left = down;
       if (code === 'KeyD' || code === 'ArrowRight') this.keys.right = down;
       if (code === 'ShiftLeft' || code === 'ShiftRight') this.keys.sprint = down;
+      if (code === 'Space') this.keys.jump = down;
     };
 
     window.addEventListener('keydown', (e) => {
@@ -1403,7 +1526,7 @@ export class SantaController {
     });
     window.addEventListener('keyup', (e) => setKey(e.code, false));
     window.addEventListener('blur', () => {
-      this.keys.forward = this.keys.backward = this.keys.left = this.keys.right = this.keys.sprint = false;
+      this.keys.forward = this.keys.backward = this.keys.left = this.keys.right = this.keys.sprint = this.keys.jump = false;
       this.jumpQueued = false;
     });
   }
@@ -1428,6 +1551,15 @@ export class SantaController {
 
   update(dt, cameraYaw, resolveCollision, getGroundHeight = null) {
     const moveDir = new THREE.Vector3();
+    const isStarFlying = this.starFlightTimer > 0 && this.enabled;
+
+    if (this.starFlightTimer > 0 && this.enabled) {
+      this.starFlightTimer = Math.max(0, this.starFlightTimer - dt);
+      if (this.starFlightTimer === 0) {
+        // Gentle safe glide-landing transition once 12s Star Flight expires
+        this.starSoftLanding = true;
+      }
+    }
 
     if (this.enabled) {
       const f = (this.keys.forward ? 1 : 0) - (this.keys.backward ? 1 : 0);
@@ -1439,8 +1571,10 @@ export class SantaController {
         moveDir.addScaledVector(forward, f).addScaledVector(right, r).normalize();
       }
 
-      // Edge-triggered Super Jump + Mid-Air Double Jump (Space)
-      if (this.jumpQueued) {
+      if (isStarFlying) {
+        this.jumpQueued = false;
+      } else if (this.jumpQueued) {
+        // Edge-triggered Super Jump + Mid-Air Double Jump (Space) — 100% standard path
         this.jumpQueued = false;
         if (this.isGrounded) {
           this.velocity.y = this.jumpSpeed;
@@ -1474,25 +1608,49 @@ export class SantaController {
 
     const wantsMove = moveDir.lengthSq() > 0;
     const sprinting = wantsMove && this.keys.sprint && this.enabled;
-    const targetSpeed = wantsMove ? (sprinting ? this.sprintSpeed : this.baseSpeed) : 0;
+    const flySprintSpeed = 96;
+    const flyBaseSpeed = 48;
+    const targetSpeed = wantsMove
+      ? isStarFlying
+        ? sprinting
+          ? flySprintSpeed
+          : flyBaseSpeed
+        : sprinting
+        ? this.sprintSpeed
+        : this.baseSpeed
+      : 0;
     const targetVx = moveDir.x * targetSpeed;
     const targetVz = moveDir.z * targetSpeed;
 
     // Responsive Musou acceleration & air control
-    const accel = this.isGrounded ? (sprinting ? 9.5 : 13.5) : 7.5;
+    const accel = isStarFlying ? 10.5 : this.isGrounded ? (sprinting ? 9.5 : 13.5) : 7.5;
     const blend = Math.min(1, accel * dt);
     this.velocity.x += (targetVx - this.velocity.x) * blend;
     this.velocity.z += (targetVz - this.velocity.z) * blend;
 
-    // Vertical gravity
+    // Vertical gravity (or isolated Photonic Star Flight lift/glide!)
     const prevVy = this.velocity.y;
     const wasGrounded = this.isGrounded;
-    this.velocity.y += this.gravity * dt;
+    if (isStarFlying) {
+      const targetVy = this.keys.jump ? 23.0 : -2.0; // Hold Space -> climb; release -> serene hover-glide
+      this.velocity.y += (targetVy - this.velocity.y) * Math.min(1, 8.5 * dt);
+    } else if (this.starSoftLanding) {
+      // Safe soft-descent cap after Star Flight ends so player glides down safely
+      this.velocity.y = Math.max(-18.0, this.velocity.y + this.gravity * 0.42 * dt);
+    } else {
+      this.velocity.y += this.gravity * dt;
+    }
 
     // Integrate position
     this.position.x += this.velocity.x * dt;
     this.position.y += this.velocity.y * dt;
     this.position.z += this.velocity.z * dt;
+
+    // Flight altitude ceiling (keeps player soaring over peaks without getting lost in the sky)
+    if (isStarFlying && this.position.y > 68) {
+      this.position.y = 68;
+      if (this.velocity.y > 0) this.velocity.y = 0;
+    }
 
     // World & wall collisions (broad Kingpin shoulder radius)
     if (resolveCollision) {
@@ -1505,18 +1663,20 @@ export class SantaController {
 
     if (heightAboveGround <= 0) {
       const impactSpeed = -prevVy;
+      const wasSoft = this.starSoftLanding;
       this.position.y = groundY;
       this.velocity.y = 0;
       this.isGrounded = true;
       this.jumpCount = 0;
+      this.starSoftLanding = false;
 
       // Heavyweight Ground-Slam Shockwave + 0.15s Camera Shake on high-altitude landing!
-      if (!wasGrounded && impactSpeed > 22) {
+      if (!wasGrounded && !wasSoft && impactSpeed > 22) {
         const strength = Math.min(1.4, (impactSpeed - 20) / 30);
         this._spawnLandingImpact(this.position.x, groundY, this.position.z, strength);
         if (this.onHeavyLand) this.onHeavyLand(strength);
       }
-    } else if (wasGrounded && prevVy <= 0 && heightAboveGround <= 2.4) {
+    } else if (!isStarFlying && wasGrounded && prevVy <= 0 && heightAboveGround <= 2.4) {
       // Hug steeper 2x rolling downhill slopes smoothly; sharp crest drops launch naturally into air!
       this.position.y = groundY;
       this.velocity.y = 0;
@@ -1547,6 +1707,66 @@ export class SantaController {
 
     // --- Update Snow-Dust Particles, Expanding Shockwave Rings & Slipstream Wind Streaks ---
     this._updateSpeedFX(dt, sprintRatio);
+    this._updateStarFlightFX(dt, isStarFlying, sprintRatio);
+  }
+
+  _updateStarFlightFX(dt, isStarFlying, sprintRatio) {
+    if (this.starAuraRing) {
+      if (isStarFlying) {
+        this.starAuraRing.visible = true;
+        this.starAuraRing.rotation.z += 3.2 * dt;
+        const warnFlash = this.starFlightTimer <= 2.0
+          ? (Math.sin(performance.now() * 0.028) > 0 ? 0.95 : 0.12)
+          : 0.65;
+        this.starAuraMat.opacity = warnFlash;
+        this.starAuraMat.color.setHex(
+          Math.sin(performance.now() * 0.008) > 0 ? 0x38bdf8 : 0xfacc15
+        );
+
+        // Emit sparkling cyan + gold stardust particles behind boots & backpack!
+        this.starEmitTimer += dt * (28 + sprintRatio * 34);
+        const backX = -Math.sin(this.facingYaw);
+        const backZ = -Math.cos(this.facingYaw);
+        while (this.starEmitTimer >= 1) {
+          this.starEmitTimer -= 1;
+          this._emitStarParticle(
+            this.position.x + backX * 0.8 + (Math.random() - 0.5) * 1.8,
+            this.position.y + 0.5 + Math.random() * 2.6,
+            this.position.z + backZ * 0.8 + (Math.random() - 0.5) * 1.8,
+            backX * (4 + sprintRatio * 10) + (Math.random() - 0.5) * 3.5,
+            -1.5 + Math.random() * 3.5,
+            backZ * (4 + sprintRatio * 10) + (Math.random() - 0.5) * 3.5,
+            0.55 + Math.random() * 0.35
+          );
+        }
+      } else {
+        this.starAuraRing.visible = false;
+      }
+    }
+
+    // Integrate active stardust particles cleanly
+    if (this.starTrailPoints) {
+      const attr = this.starTrailPoints.geometry.getAttribute('position');
+      let dirty = false;
+      for (let i = 0; i < this.starParticles.length; i++) {
+        const p = this.starParticles[i];
+        if (p.age < p.maxAge) {
+          p.age += dt;
+          if (p.age >= p.maxAge) {
+            attr.setXYZ(i, 0, -999, 0);
+          } else {
+            attr.setXYZ(
+              i,
+              attr.getX(i) + p.vx * dt,
+              attr.getY(i) + p.vy * dt,
+              attr.getZ(i) + p.vz * dt
+            );
+          }
+          dirty = true;
+        }
+      }
+      if (dirty) attr.needsUpdate = true;
+    }
   }
 
   /**

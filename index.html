@@ -1140,7 +1140,7 @@
     /* Toast Notification */
     #toast {
       position: fixed;
-      top: 76px;
+      top: 114px;
       left: 50%;
       transform: translateX(-50%) translateY(-16px);
       padding: 10px 20px;
@@ -1728,6 +1728,56 @@
     #speedrun-timer.standby #speedrun-timer-val {
       color: #fef08a;
       text-shadow: none;
+    }
+
+    /* Secret Photonic Star Flight Countdown Pill (Top-Center below Speedrun Timer) */
+    #star-flight-pill {
+      position: fixed;
+      top: 62px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-8px) scale(0.92);
+      z-index: 36;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 16px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, rgba(8, 25, 48, 0.94), rgba(30, 20, 4, 0.92));
+      border: 2px solid #38bdf8;
+      box-shadow: 4px 4px 0 #000000, 0 0 22px rgba(56, 189, 248, 0.45), 0 0 14px rgba(250, 204, 21, 0.35);
+      font-family: 'JetBrains Mono', 'Noto Sans TC', sans-serif;
+      font-size: 13.5px;
+      font-weight: 900;
+      letter-spacing: 0.05em;
+      color: #fef08a;
+      pointer-events: none;
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.2s ease, transform 0.22s ease, visibility 0.2s ease, border-color 0.2s ease;
+    }
+
+    #star-flight-pill.active {
+      opacity: 1;
+      visibility: visible;
+      transform: translateX(-50%) translateY(0) scale(1);
+    }
+
+    #star-flight-pill .star-sub {
+      font-size: 10.5px;
+      font-weight: 700;
+      color: #bae6fd;
+      letter-spacing: 0.02em;
+    }
+
+    #star-flight-pill.warning {
+      border-color: #facc15;
+      color: #ffffff;
+      animation: starWarnFlash 0.28s steps(2, end) infinite;
+    }
+
+    @keyframes starWarnFlash {
+      0%   { box-shadow: 4px 4px 0 #000, 0 0 24px rgba(250, 204, 21, 0.85); border-color: #facc15; }
+      100% { box-shadow: 4px 4px 0 #000, 0 0 18px rgba(56, 189, 248, 0.85); border-color: #38bdf8; }
     }
 
     /* =====================================================================
@@ -3023,6 +3073,12 @@
     <span id="speedrun-timer-val">00:00.00</span>
   </div>
 
+  <!-- Secret Photonic Star 12s Flight Countdown Pill -->
+  <div id="star-flight-pill" class="in-game-hud" aria-live="polite">
+    <span id="star-flight-label">★ 光電星飛行：12s</span>
+    <span class="star-sub" id="star-flight-hint">按住 Space 升空 · Shift 加速</span>
+  </div>
+
   <!-- Frank Miller Comic Mission Briefing Dialog (BRIEFING State) -->
   <div id="briefing-overlay" role="dialog" aria-modal="true" aria-labelledby="briefing-title">
     <div class="briefing-top-right">
@@ -3309,6 +3365,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/main.js?v=22"></script>
+  <script type="module" src="./src/main.js?v=24"></script>
 </body>
 </html>

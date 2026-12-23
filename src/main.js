@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { SantaController } from './santa.js?v=22';
-import { MachineAssembly, MODULE_DEFS, onAGS15000StageLoaded } from './machine.js?v=22';
-import { SnowWorld } from './world.js?v=22';
-import { EngravingSystem } from './engrave.js?v=22';
-import { t, getLang, toggleLang, onLangChange, getModuleText, getModuleInfo } from './i18n.js?v=22';
-import { AmbientSoundscape } from './ambient.js?v=22';
+import { SantaController } from './santa.js?v=24';
+import { MachineAssembly, MODULE_DEFS, onAGS15000StageLoaded } from './machine.js?v=24';
+import { SnowWorld } from './world.js?v=24';
+import { EngravingSystem } from './engrave.js?v=24';
+import { t, getLang, toggleLang, onLangChange, getModuleText, getModuleInfo } from './i18n.js?v=24';
+import { AmbientSoundscape } from './ambient.js?v=24';
 
 const SAVE_KEY = 'santa_photonic_save_v1';
 const RECORDS_KEY = 'santa_photonic_records_v1';
@@ -106,6 +106,14 @@ class SoundFX {
     const notes = [523.25, 659.25, 783.99, 1046.5];
     notes.forEach((n, idx) => {
       setTimeout(() => this.playTone(n, 0.42, 'triangle', 0.09), idx * 115);
+    });
+  }
+
+  starPickup() {
+    // Crisp celebratory ascending photonic star arpeggio (C5 -> E5 -> G5 -> B5 -> C6 -> E6)
+    const arp = [523.25, 659.25, 783.99, 987.77, 1046.5, 1318.51];
+    arp.forEach((freq, idx) => {
+      setTimeout(() => this.playTone(freq, 0.24, 'triangle', 0.085, freq * 1.03), idx * 58);
     });
   }
 
@@ -438,6 +446,7 @@ class SantaPhotonicsGame {
         this.runTimerCleared = true;
         this._recordCompletedRun();
         this._updateSpeedrunTimerUI();
+    this._updateStarFlightUI();
         this.cameraMode = 'zoomCookie';
         this.zoomElapsed = 0;
         this._showToast(t('toastEngraveDone'), 3200);
@@ -498,6 +507,9 @@ class SantaPhotonicsGame {
       speedrunTimer: document.getElementById('speedrun-timer'),
       speedrunTimerTag: document.getElementById('speedrun-timer-tag'),
       speedrunTimerVal: document.getElementById('speedrun-timer-val'),
+      starFlightPill: document.getElementById('star-flight-pill'),
+      starFlightLabel: document.getElementById('star-flight-label'),
+      starFlightHint: document.getElementById('star-flight-hint'),
       briefingText: document.getElementById('briefing-text'),
       briefingDialog: document.getElementById('briefing-dialog'),
       missionClearTime: document.getElementById('mission-clear-time'),
@@ -836,6 +848,7 @@ class SantaPhotonicsGame {
       else this._renderBriefingTypewriter();
     }
     this._updateSpeedrunTimerUI();
+    this._updateStarFlightUI();
 
     // 6) Dynamic state re-renders (preserving all game state & camera)
     this._refreshContinueButton();
@@ -1296,6 +1309,7 @@ class SantaPhotonicsGame {
     this.runCratesSmashed = 0;
     this.runRecordSaved = false;
     this._updateSpeedrunTimerUI();
+    this._updateStarFlightUI();
 
     // Heroic workshop framing: Kingpin Santa & glowing machine blueprint cleanly visible above dialog
     this.santa.teleport(1.85, 0, 5.2, -0.26);
@@ -1331,6 +1345,7 @@ class SantaPhotonicsGame {
     this.camera.lookAt(this.cameraLookTarget);
 
     this._updateSpeedrunTimerUI();
+    this._updateStarFlightUI();
     this._saveProgress();
     this._showToast(t('toastWelcome'), 4600);
   }
@@ -1449,6 +1464,7 @@ class SantaPhotonicsGame {
       this.runTimerActive = true;
     }
     this._updateSpeedrunTimerUI();
+    this._updateStarFlightUI();
 
     if (this.cameraMode === 'follow') {
       this.santa.enabled = !this.breakerModalOpen && !this.engrave.engravingActive;
@@ -2483,6 +2499,16 @@ class SantaPhotonicsGame {
         this.santa.teleport(tx, ty, tz, yaw);
         this.camYaw = yaw - Math.PI;
       },
+      approachStarPeak: () => {
+        const st = this.world.photonicStar;
+        if (!st) return;
+        const tx = st.pos.x + 6.5;
+        const tz = st.pos.z + 6.5;
+        const ty = this.world.getWalkableHeight(tx, tz);
+        const yaw = Math.atan2(st.pos.x - tx, st.pos.z - tz);
+        this.santa.teleport(tx, ty, tz, yaw);
+        this.camYaw = yaw - Math.PI;
+      },
     };
 
     this._updateInputVisualizerBanner();
@@ -2569,6 +2595,8 @@ class SantaPhotonicsGame {
     this.world.reset();
     this.machine.reset();
     this.engrave.reset();
+    this.santa.clearStarFlight();
+    this._updateStarFlightUI();
     this._closeModuleInfo();
     this._resetCrushCombo();
     this.runTimerSec = 0;
@@ -2577,6 +2605,7 @@ class SantaPhotonicsGame {
     this.runRecordSaved = false;
     this.runTimerActive = this.gameState === 'PLAYING';
     this._updateSpeedrunTimerUI();
+    this._updateStarFlightUI();
 
     this.ui.laserPanel.classList.remove('open');
     this.ui.engraveHud.classList.remove('open');
@@ -2628,6 +2657,23 @@ class SantaPhotonicsGame {
       this.camera.position.x = Math.max(-14.2, Math.min(14.2, this.camera.position.x));
       this.camera.position.y = Math.max(1.4, Math.min(12.4, this.camera.position.y));
       this.camera.position.z = Math.max(-12.4, Math.min(16.5, this.camera.position.z));
+    }
+  }
+
+  _updateStarFlightUI() {
+    if (!this.ui || !this.ui.starFlightPill) return;
+    const rem = this.santa ? this.santa.starFlightTimer : 0;
+    const active = this.gameState === 'PLAYING' && rem > 0;
+    this.ui.starFlightPill.classList.toggle('active', active);
+    this.ui.starFlightPill.classList.toggle('warning', active && rem <= 2.0);
+    if (active) {
+      const secs = Math.ceil(rem);
+      if (this.ui.starFlightLabel) {
+        this.ui.starFlightLabel.textContent = t('starFlightPill', { s: secs });
+      }
+      if (this.ui.starFlightHint) {
+        this.ui.starFlightHint.textContent = t('starFlightHint');
+      }
     }
   }
 
@@ -2688,6 +2734,15 @@ class SantaPhotonicsGame {
         this._onCratesSmashed(smashRes.brokenCount, smashRes.heavyCount);
       }
 
+      // Check secret mountain-peak Photonic Star pickup (isolated 12s flight Easter egg!)
+      if (this.world.checkPhotonicStarPickup(this.santa.position)) {
+        this.santa.activateStarFlight(12.0);
+        this.sfx.starPickup();
+        this._triggerShake(0.35, 0.14);
+        this._showToast(t('toastStarPickup'), 4200);
+      }
+      this._updateStarFlightUI();
+
       // Auto-fade CRUSH xN! combo counter after 3.2s idle
       if (this.crushComboTimer > 0) {
         this.crushComboTimer -= dt;
@@ -2727,6 +2782,7 @@ class SantaPhotonicsGame {
       if (this.runTimerActive && !this.runTimerCleared) {
         this.runTimerSec += dt;
         this._updateSpeedrunTimerUI();
+    this._updateStarFlightUI();
       }
       this._evaluateInteractions();
       this._updateCamera(dt);
@@ -2738,4 +2794,7 @@ class SantaPhotonicsGame {
 }
 
 // Launch game
-new SantaPhotonicsGame();
+const __gameInstance = new SantaPhotonicsGame();
+if (new URLSearchParams(window.location.search).get('tas') === 'true') {
+  window.__SANTA_GAME__ = __gameInstance;
+}
