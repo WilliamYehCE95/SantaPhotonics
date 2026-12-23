@@ -1,0 +1,29 @@
+# Dependencies & caches
+node_modules/
+package-lock.json
+pnpm-lock.yaml
+.cache/
+dist/
+
+# Recorded tutorial videos & Playwright recording scripts (excluded from GitHub Pages)
+videos/
+recordings_tmp/
+*.mp4
+*.webm
+*.mov
+*.mkv
+record_tutorial.mjs
+record_tutorial.py
+
+# Unused high-res design reference / duplicate source images (keeps repo lightweight)
+assets/textures/santa_ref.png.png
+assets/textures/title_bg.jpg.jpeg
+
+# OS, Editor & Python temporary files
+.DS_Store
+Thumbs.db
+desktop.ini
+__pycache__/
+*.pyc
+.vscode/
+.idea/
